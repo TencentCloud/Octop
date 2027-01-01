@@ -750,3 +750,79 @@ def test_fetch_ranking_maps_url_timeout(monkeypatch: pytest.MonkeyPatch) -> None
             "recommended",
             timeout=7,
         )
+
+
+def test_write_expert_template_adds_missing_skill_frontmatter_fields(tmp_path: Path) -> None:
+    import yaml
+
+    from octop.infra.agents.experts.skillhub_market import (
+        SkillHubSkillset,
+        _write_expert_template,
+    )
+
+    item = SkillHubSkillset(
+        slug="academic-paper-search",
+        display_name="论文检索专家",
+        display_name_en="Paper Search Expert",
+        summary="检索并整理学术论文",
+        summary_en="Search and organize academic papers",
+        scene="academic",
+    )
+    prompt = '---\nscene: "academic"\nsub_scene: "paper-search"\nskills:\n  - deepxiv\n---\n\n# Workflow\nStep 1\n'
+    _write_expert_template(
+        expert_dir=tmp_path,
+        item=item,
+        skill_slugs=["deepxiv"],
+        skillset_prompt=prompt,
+    )
+    text = (tmp_path / "skills" / item.slug / "SKILL.md").read_text(encoding="utf-8")
+    parts = text.split("---", 2)
+    meta = yaml.safe_load(parts[1])
+    assert meta == {
+        "name": "academic-paper-search",
+        "description": "检索并整理学术论文",
+        "scene": "academic",
+        "sub_scene": "paper-search",
+        "skills": ["deepxiv"],
+    }
+    assert parts[2].strip() == "# Workflow\nStep 1"
+
+
+def test_ensure_skillset_frontmatter_handles_missing_existing_and_empty() -> None:
+    import yaml
+
+    from octop.infra.agents.experts.skillhub_market import (
+        SkillHubSkillset,
+        _ensure_skillset_skill_frontmatter,
+    )
+
+    item = SkillHubSkillset(
+        slug="ops-helper",
+        display_name="Ops Helper",
+        summary='排查: "超时" 与异常',
+        scene="tech",
+    )
+
+    # No frontmatter at all -> prepends valid YAML with escaped quotes/colons/CJK
+    no_fm = _ensure_skillset_skill_frontmatter("# Body only\n", item)
+    parts = no_fm.split("---", 2)
+    assert yaml.safe_load(parts[1]) == {
+        "name": "ops-helper",
+        "description": '排查: "超时" 与异常',
+    }
+    assert parts[2].strip() == "# Body only"
+
+    # Already complete -> untouched verbatim
+    complete = "---\nname: custom-name\ndescription: Custom desc\n---\n# Keep\n"
+    assert _ensure_skillset_skill_frontmatter(complete, item) == complete
+
+    # Existing empty keys -> populated via YAML re-serialization
+    empty_keys = '---\nname: ""\ndescription:\nscene: tech\n---\n# Body\n'
+    updated = _ensure_skillset_skill_frontmatter(empty_keys, item)
+    meta = yaml.safe_load(updated.split("---", 2)[1])
+    assert meta == {
+        "name": "ops-helper",
+        "description": '排查: "超时" 与异常',
+        "scene": "tech",
+    }
+    assert updated.endswith("\n# Body\n")

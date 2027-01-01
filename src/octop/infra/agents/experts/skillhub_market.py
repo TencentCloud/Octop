@@ -25,6 +25,8 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
+import yaml
+
 from octop.infra.agents.experts.catalog import (
     default_task_examples,
     scene_expert_avatar_url,
@@ -76,6 +78,7 @@ _SCENE_ORDER = (
     "design",
 )
 _SLUG_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
+_FRONTMATTER_RE = re.compile(r"\A---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", re.DOTALL)
 _STEP_HEADING_RE = re.compile(r"^##\s*步骤\s*(\d+)\s*[：:]\s*(.+?)\s*$", re.MULTILINE)
 _QUICK_PROMPT_COLORS = (
     "#e8f4ff",
@@ -688,6 +691,55 @@ def _manifest_skill_slugs(manifest: dict[str, Any]) -> list[str]:
     return deduped
 
 
+def _ensure_skillset_skill_frontmatter(skillset_prompt: str, item: SkillHubSkillset) -> str:
+    """Guarantee ``SKILL.md`` frontmatter has non-empty ``name`` and ``description``."""
+    fallback_name = item.slug.strip()
+    fallback_desc = (
+        item.summary or item.summary_en or item.display_name or item.display_name_en or item.slug
+    ).strip()[:1024]
+    match = _FRONTMATTER_RE.match(skillset_prompt)
+    if match is not None:
+        fm_text = match.group(1)
+        body = skillset_prompt[match.end() :]
+        try:
+            parsed: Any = yaml.safe_load(fm_text)
+        except yaml.YAMLError:
+            parsed = None
+        if isinstance(parsed, dict):
+            has_name = isinstance(parsed.get("name"), str) and bool(parsed["name"].strip())
+            has_desc = isinstance(parsed.get("description"), str) and bool(
+                parsed["description"].strip()
+            )
+            if has_name and has_desc:
+                return skillset_prompt
+            needs_reserialize = (not has_name and "name" in parsed) or (
+                not has_desc and "description" in parsed
+            )
+            if needs_reserialize:
+                updated = dict(parsed)
+                if not has_name:
+                    updated["name"] = fallback_name
+                if not has_desc:
+                    updated["description"] = fallback_desc
+                dumped = yaml.safe_dump(updated, allow_unicode=True, sort_keys=False).rstrip()
+                return f"---\n{dumped}\n---\n{body}"
+            prefix_lines: list[str] = []
+            if not has_name:
+                prefix_lines.append(f"name: {json.dumps(fallback_name, ensure_ascii=False)}")
+            if not has_desc:
+                prefix_lines.append(f"description: {json.dumps(fallback_desc, ensure_ascii=False)}")
+            prefix = "\n".join(prefix_lines)
+            return f"---\n{prefix}\n{fm_text}\n---\n{body}"
+    trimmed_body = skillset_prompt.lstrip("\r\n")
+    return (
+        f"---\n"
+        f"name: {json.dumps(fallback_name, ensure_ascii=False)}\n"
+        f"description: {json.dumps(fallback_desc, ensure_ascii=False)}\n"
+        f"---\n\n"
+        f"{trimmed_body}"
+    )
+
+
 def _write_expert_template(
     *,
     expert_dir: Path,
@@ -707,7 +759,10 @@ def _write_expert_template(
     (expert_dir / "SOUL.md").write_text(_expert_soul(item, skill_slugs), encoding="utf-8")
     skillset_dir = expert_dir / "skills" / item.slug
     skillset_dir.mkdir(parents=True, exist_ok=True)
-    (skillset_dir / "SKILL.md").write_text(skillset_prompt, encoding="utf-8")
+    (skillset_dir / "SKILL.md").write_text(
+        _ensure_skillset_skill_frontmatter(skillset_prompt, item),
+        encoding="utf-8",
+    )
 
 
 def _download_skill_into_template(*, skill_slug: str, expert_dir: Path) -> None:
