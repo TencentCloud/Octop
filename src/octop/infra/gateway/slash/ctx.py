@@ -12,6 +12,7 @@ if TYPE_CHECKING:
     from octop.infra.cron.manager import CronManager
     from octop.infra.db.repos.agents import AgentRepo, AgentRow
     from octop.infra.db.repos.connectors import ConnectorRepo
+    from octop.infra.db.repos.cron import CronJobRow
     from octop.infra.db.repos.thread_messages import ThreadMessageRepo
     from octop.infra.db.repos.usage import UsageRepo
     from octop.infra.db.repos.users import UserRepo
@@ -73,6 +74,13 @@ def resolve_user_agent(ctx: SlashCtx, query: str) -> AgentRow | None:
     if ctx.agent_manager is None:
         return None
     return ctx.agent_manager.resolve_user_agent(ctx.user_id, query)
+
+
+def list_owned_cron_jobs(ctx: SlashCtx) -> list[CronJobRow]:
+    agent = ctx.agent_repo.get(ctx.agent_id) if ctx.agent_repo is not None else None
+    if ctx.cron_manager is None or agent is None or agent.user_id != ctx.user_id:
+        return []
+    return ctx.cron_manager.list_by_agent(ctx.agent_id, include_disabled=False)
 
 
 async def ensure_thread_id(ctx: SlashCtx) -> str:
