@@ -14,11 +14,14 @@ from octop.infra.backup.system_archive import create_system_backup, restore_syst
 from octop.infra.db.factory import open_database
 from octop.infra.db.migrate import run_migrations
 from octop.infra.db.services import build_shared_services
+from octop.infra.utils.env_file import apply_env_file, env_file_path
 from octop.infra.utils.paths import PathLayout
 
 
 def _paths(home: Path | None = None) -> PathLayout:
-    return PathLayout(home) if home is not None else PathLayout.from_env()
+    paths = PathLayout(home) if home is not None else PathLayout.from_env()
+    apply_env_file(env_file_path(paths.root))
+    return paths
 
 
 @click.group()
