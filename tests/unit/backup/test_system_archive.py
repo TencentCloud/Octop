@@ -1383,3 +1383,28 @@ def test_backup_omits_secrets_and_restore_keeps_live_key(
         if ephemeral:
             served.unlink(missing_ok=True)
     pool.close()
+
+
+def test_restore_keeps_plugin_ui_and_skill_build_folders(
+    layout: PathLayout, tmp_path: Path
+) -> None:
+    files = [
+        layout.plugins_dir / "weather" / "plugin.yaml",
+        layout.plugins_dir / "weather" / "ui" / "dist" / "index.js",
+        layout.skill_packages_dir / "pkg01" / "skills" / "writer" / "SKILL.md",
+        layout.skill_packages_dir / "pkg01" / "skills" / "writer" / "build" / "run.py",
+    ]
+    for file in files:
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text("content", encoding="utf-8")
+
+    archive = tmp_path / "backup.tar.gz"
+    pool = SqlitePool(layout.db)
+    run_migrations(pool)
+    create_system_backup(
+        paths=layout, agent_rows=[], pool=pool, db_config=DatabaseConfig(), dest=archive
+    )
+    restore_system_backup(archive, paths=layout, pool=pool, db_config=DatabaseConfig())
+    pool.close()
+
+    assert [file for file in files if not file.is_file()] == []
