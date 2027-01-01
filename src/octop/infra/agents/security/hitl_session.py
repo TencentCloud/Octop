@@ -6,6 +6,7 @@ Does not change the global SecurityPolicy. ``ask_user_question`` is never skippe
 from __future__ import annotations
 
 import json
+import threading
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar, Token
@@ -250,24 +251,11 @@ def ephemeral_hitl_policy(
     if store is None or not tid:
         yield
         return
-    had = tid in store._ephemeral
-    previous = store._ephemeral.get(tid)
-    revision = store._rev.get(tid, 0)
-    parsed = parse_hitl_session_policy(policy)
-    store._ephemeral[tid] = parsed
-    store._cache[tid] = parsed
+    saved = store.begin_ephemeral(tid, policy)
     try:
         yield
     finally:
-        if store._rev.get(tid, 0) == revision:
-            if had and previous is not None:
-                store._ephemeral[tid] = previous
-                store._cache[tid] = previous
-            else:
-                store._ephemeral.pop(tid, None)
-                store._cache.pop(tid, None)
-        else:
-            store._ephemeral.pop(tid, None)
+        store.end_ephemeral(tid, saved)
 
 
 class HitlSessionPolicyStore:
@@ -275,26 +263,36 @@ class HitlSessionPolicyStore:
 
     def __init__(self, threads_repo: ThreadRepo | None = None) -> None:
         self._repo = threads_repo
+        # Guards ``_cache`` / ``_ephemeral`` / ``_rev``. The store is reached
+        # from asyncio request handlers and from harness worker threads
+        # (``when`` predicates, approval callbacks), so the read-modify-write
+        # sequences below can interleave on plain dicts; ``compare_set`` in
+        # particular must not race a concurrent ``set``.
+        self._lock = threading.Lock()
         self._cache: dict[str, HitlSessionPolicy] = {}
         self._ephemeral: dict[str, HitlSessionPolicy] = {}
         self._rev: dict[str, int] = {}
 
     def replace_repo(self, threads_repo: ThreadRepo | None) -> None:
-        self._repo = threads_repo
-        self._cache.clear()
-        self._ephemeral.clear()
-        self._rev.clear()
+        with self._lock:
+            self._repo = threads_repo
+            self._cache.clear()
+            self._ephemeral.clear()
+            self._rev.clear()
 
     def get(self, thread_id: str) -> HitlSessionPolicy:
         tid = (thread_id or "").strip()
         if not tid:
             return HitlSessionPolicy()
-        overlay = self._ephemeral.get(tid)
-        if overlay is not None:
-            return overlay
+        with self._lock:
+            overlay = self._ephemeral.get(tid)
+            if overlay is not None:
+                return overlay
+        # ``_explicit`` may read the thread row; keep that I/O out of the lock.
         saved = self._explicit(tid)
         if saved is not None:
-            self._cache[tid] = saved
+            with self._lock:
+                self._cache[tid] = saved
             return saved
         return self._inherited(tid)
 
@@ -303,13 +301,18 @@ class HitlSessionPolicyStore:
         resolved = parse_hitl_session_policy(policy)
         if not tid:
             return resolved
-        self._ephemeral.pop(tid, None)
-        self._cache[tid] = resolved
-        self._rev[tid] = self._rev.get(tid, 0) + 1
+        with self._lock:
+            self._apply_locked(tid, resolved)
         repo = self._repo
         if repo is not None:
             repo.update_composer(tid, hitl_policy=resolved.to_json())
         return resolved
+
+    def _apply_locked(self, tid: str, resolved: HitlSessionPolicy) -> None:
+        """Record an explicit choice. The caller holds ``self._lock``."""
+        self._ephemeral.pop(tid, None)
+        self._cache[tid] = resolved
+        self._rev[tid] = self._rev.get(tid, 0) + 1
 
     def has_saved_policy(self, thread_id: str) -> bool:
         """Whether this thread carries a choice of its own, not an inherited one."""
@@ -317,7 +320,8 @@ class HitlSessionPolicyStore:
         return bool(tid) and self._explicit(tid) is not None
 
     def revision(self, thread_id: str) -> int:
-        return self._rev.get((thread_id or "").strip(), 0)
+        with self._lock:
+            return self._rev.get((thread_id or "").strip(), 0)
 
     def compare_set(
         self,
@@ -325,12 +329,55 @@ class HitlSessionPolicyStore:
         policy: HitlSessionPolicy | object,
         expected_revision: int,
     ) -> bool:
-        """Write *policy* only when no later ``set`` has moved *thread_id*."""
+        """Write *policy* only when no later ``set`` has moved *thread_id*.
+
+        The revision check and the write happen under one lock hold, so a
+        ``set`` that lands in between moves the revision and makes this
+        return ``False`` instead of silently overwriting the newer choice.
+        """
         tid = (thread_id or "").strip()
-        if not tid or self.revision(tid) != expected_revision:
+        resolved = parse_hitl_session_policy(policy)
+        if not tid:
             return False
-        self.set(tid, policy)
+        with self._lock:
+            if self._rev.get(tid, 0) != expected_revision:
+                return False
+            self._apply_locked(tid, resolved)
+        repo = self._repo
+        if repo is not None:
+            repo.update_composer(tid, hitl_policy=resolved.to_json())
         return True
+
+    def begin_ephemeral(
+        self, thread_id: str, policy: HitlSessionPolicy | object
+    ) -> tuple[bool, HitlSessionPolicy | None, int]:
+        """Overlay *policy* for one run without writing ``threads.hitl_policy``."""
+        tid = (thread_id or "").strip()
+        parsed = parse_hitl_session_policy(policy)
+        with self._lock:
+            had = tid in self._ephemeral
+            previous = self._ephemeral.get(tid)
+            revision = self._rev.get(tid, 0)
+            self._ephemeral[tid] = parsed
+            self._cache[tid] = parsed
+            return had, previous, revision
+
+    def end_ephemeral(
+        self, thread_id: str, saved: tuple[bool, HitlSessionPolicy | None, int]
+    ) -> None:
+        """Undo :meth:`begin_ephemeral` unless a real ``set`` has since landed."""
+        tid = (thread_id or "").strip()
+        had, previous, revision = saved
+        with self._lock:
+            if self._rev.get(tid, 0) == revision:
+                if had and previous is not None:
+                    self._ephemeral[tid] = previous
+                    self._cache[tid] = previous
+                else:
+                    self._ephemeral.pop(tid, None)
+                    self._cache.pop(tid, None)
+            else:
+                self._ephemeral.pop(tid, None)
 
     def reset_bypass(self, thread_id: str) -> None:
         """Restore ask-every-time for one conversation and its loaded member threads."""
@@ -339,7 +386,9 @@ class HitlSessionPolicyStore:
             return
         self.set(tid, {"mode": "ask"})
         prefix = f"{tid}~"
-        for key in [key for key in self._cache if key.startswith(prefix)]:
+        with self._lock:
+            members = [key for key in self._cache if key.startswith(prefix)]
+        for key in members:
             self.set(key, {"mode": "ask"})
 
     def allows(self, thread_id: str, tool_name: str, args: dict[str, Any] | None = None) -> bool:
@@ -367,7 +416,8 @@ class HitlSessionPolicyStore:
         and does not count as missing.
         """
         if self._repo is None:
-            return self._cache.get(thread_id)
+            with self._lock:
+                return self._cache.get(thread_id)
         row = self._repo.get(thread_id)
         raw = getattr(row, "hitl_policy", None) if row is not None else None
         if not isinstance(raw, str) or not raw.strip():
