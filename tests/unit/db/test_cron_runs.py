@@ -106,4 +106,10 @@ def test_finish_orphaned_closes_only_unleased_runs(tmp_path: Path) -> None:
     assert dead.status == "failed"
     assert dead.error == "worker lease expired"
     assert dead.finished_at is not None
+
+    # A late approval response from the old worker must not revive a closed run.
+    run_repo.attach("run-dead", status="running", pending_id="")
+    assert run_repo.list_for_cron("cron-dead")[0] == dead
+    run_repo.finish("run-dead", status="succeeded", summary="late result")
+    assert run_repo.list_for_cron("cron-dead")[0] == dead
     pool.close()

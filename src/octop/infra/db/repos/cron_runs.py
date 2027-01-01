@@ -113,11 +113,12 @@ class CronRunRepo:
         if started:
             fields.append("started_at = ?")
             params.append(now_ts())
-        params.append(run_id)
+        # A reconciler can close the run while its worker is waiting for approval.
         with self._db.transaction() as conn:
             conn.execute(
-                f"UPDATE cron_runs SET {', '.join(fields)} WHERE run_id = ?",
-                params,
+                f"UPDATE cron_runs SET {', '.join(fields)} WHERE run_id = ? "
+                f"AND status NOT IN ({', '.join('?' for _ in _TERMINAL)})",
+                (*params, run_id, *_TERMINAL),
             )
 
     def finish(
