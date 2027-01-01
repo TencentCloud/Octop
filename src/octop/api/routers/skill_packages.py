@@ -20,6 +20,8 @@ from octop.infra.agents.experts.skillhub_market import (
 )
 from octop.infra.db.repos.skill_packages import SkillPackageRow
 from octop.infra.errors import ErrorCode, OctopError
+from octop.infra.market import PortalMarketError
+from octop.infra.market.errors import local_network_error
 from octop.infra.server import OctopServer
 from octop.infra.skills.install import valid_skillhub_icon_url
 from octop.infra.skills.skill_archive import build_skills_zip
@@ -518,6 +520,15 @@ async def create_from_skillhub(
         )
     except (SkillHubMarketError, SkillHubDownloadError) as exc:
         raise _map_skillhub_error(exc) from exc
+    except PortalMarketError as exc:
+        network_error = local_network_error(exc)
+        if network_error is not None:
+            raise network_error from exc
+        raise OctopError(
+            ErrorCode.EXPERT_MARKET_FAILED,
+            "expert market failed: upstream request failed",
+            details={"reason": "upstream request failed"},
+        ) from exc
     payload = _package_payload_with_creator(server, store, result.row)
     if result.skipped_slugs:
         payload["skipped_skills"] = list(result.skipped_slugs)
