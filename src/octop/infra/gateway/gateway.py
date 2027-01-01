@@ -26,6 +26,7 @@ from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.cli import CLI_CHANNEL_ID, CliChannel, CliHub
 from octop.infra.gateway.history_backfill import HistoryBackfillQueue
 from octop.infra.gateway.media.staging import ChannelMedia, MediaStaging, StagingChannelManager
+from octop.infra.gateway.process.interactive_answers import ChannelAnswer, view_delivery
 from octop.infra.gateway.process.processor import GlobalProcessor
 from octop.infra.gateway.process.response_mode import (
     ChannelResponseMode,
@@ -42,7 +43,7 @@ from octop.infra.gateway.ws import (
     WebSocketChannel,
     WebSocketHub,
 )
-from octop.infra.utils.locale import DEFAULT_LOCALE, Locale, resolve_user_locale
+from octop.infra.utils.locale import DEFAULT_LOCALE, Locale, resolve_locale, resolve_user_locale
 
 if TYPE_CHECKING:
     from octop.infra.agents.manager import AgentManager
@@ -945,9 +946,24 @@ class Gateway:
             show_thinking=show_thinking,
             thinking_template=thinking_template,
         )
+        answer = None
+        if channel_type != ThreadRegistry.CHANNEL_DASHBOARD:
+            answer = ChannelAnswer(
+                resolve_locale(channel_type=channel_type, metadata=subject.metadata)
+            )
+            cleaned = (answer.feed(cleaned) + answer.finish()).strip()
         if not cleaned:
             return
         await manager.push_text(channel_id, subject, cleaned)
+        if answer and answer.chart and view_delivery(channel_type).chart:
+            from octop.infra.gateway.process.chart_preview import chart_preview
+
+            try:
+                image = await asyncio.to_thread(chart_preview, answer.chart)
+                await manager.push_content(channel_id, subject, [image])
+            except Exception as exc:
+                # The text has already been delivered. A retry would duplicate it.
+                logger.warning("Optional chart push failed (%s)", type(exc).__name__)
 
     async def push_content(
         self,

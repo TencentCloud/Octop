@@ -2,7 +2,10 @@ import { useRef, type CSSProperties, type ReactNode } from "react";
 import { cn } from "@octop/ui";
 import AgentProfileDrawer from "@/components/AgentProfileDrawer";
 import { ChatFilePreviewProvider } from "../ChatFilePreviewContext";
-import { ChatToolDockProvider } from "../ChatToolDockContext";
+import {
+  ChatToolDockProvider,
+  generatedViewContext,
+} from "../ChatToolDockContext";
 import ShareConversationDialog from "./ShareConversationDialog";
 import type { ChatPageViewProps } from "../ChatPageView";
 
@@ -30,6 +33,7 @@ export function ChatPageShell({
       threadId={outer.activeThreadId}
     >
       <ChatToolDockProvider
+        generated={generatedViewContext(outer)}
         dockOpen={outer.dockOpen}
         openTabs={outer.openTabs}
         activeTabId={outer.activeTabId}

@@ -74,6 +74,7 @@ class HitlStreamContext:
     user_id: int
     session_key: str
     channel_type: str
+    chat_type: str | None = None
 
 
 @dataclass

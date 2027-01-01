@@ -13,6 +13,7 @@ from langchain_core.messages import AIMessage, HumanMessage
 from octop.i18n import tr
 from octop.infra.agents.security.hitl_session import HitlSessionPolicy, ephemeral_hitl_policy
 from octop.infra.agents.turn_resources import attach_turn_knowledge, resolve_turn_mcp
+from octop.infra.cron.refresh import begin_refresh, finish_refresh, validate_refresh_policy
 from octop.infra.cron.script_policy import assert_cron_script_allowed
 from octop.infra.cron.script_run import ScriptRunError, run_cron_script
 from octop.infra.cron.session_target import pinned_thread_id
@@ -81,6 +82,9 @@ class CronDeliveryService:
 
     async def deliver(self, command: CronDeliveryCommand) -> None:
         """Run one delivery. A live registry lets the run pause for approval."""
+        validate_refresh_policy(
+            command.session_key, command.task_type, command.allow_all, command.fresh_thread
+        )
         registry = self._execution_registry()
         if registry is None:
             await self._deliver_untracked(command)
@@ -319,6 +323,7 @@ class CronDeliveryService:
         command: CronDeliveryCommand,
         session: SessionRow,
     ) -> None:
+        refresh = await begin_refresh(self._repos, command)
         request = await self._build_agent_request(command, session)
         if command.allow_all:
             stamp_managed_allow_all(self._agent_manager, command.agent_id, request)
@@ -396,12 +401,9 @@ class CronDeliveryService:
                 agent_name=str(getattr(agent_row, "name", "") or ""),
                 username=str(getattr(user_row, "username", "") or ""),
             )
-        await self._gateway.push_session_text(
-            session,
-            outbound,
-            title_source=command.prompt,
-        )
+        await self._gateway.push_session_text(session, outbound, title_source=command.prompt)
         await self._notify_best_effort(session, command.agent_id, outbound)
+        await finish_refresh(self._repos, command, refresh, outbound)
 
     async def _build_agent_request(
         self,

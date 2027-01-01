@@ -351,6 +351,9 @@ importers:
       docx-preview:
         specifier: ^0.3.2
         version: 0.3.7
+      dompurify:
+        specifier: 3.5.0
+        version: 3.5.0
       es-toolkit:
         specifier: 'catalog:'
         version: 1.53.2

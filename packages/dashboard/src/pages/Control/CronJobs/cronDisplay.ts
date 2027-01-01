@@ -9,6 +9,7 @@ export const LATEST_SESSION_TARGET = "latest";
 export const THREAD_TARGET_PREFIX = "thread:";
 
 export function pinnedThreadId(sessionKey: string): string {
+  if (sessionKey.startsWith("artifact:")) return sessionKey.split(":")[2] || "";
   if (!sessionKey.startsWith(THREAD_TARGET_PREFIX)) return "";
   return sessionKey.slice(THREAD_TARGET_PREFIX.length).trim();
 }

@@ -1,0 +1,77 @@
+[
+  {
+    "name": "ledger",
+    "title": "Branch margins",
+    "source": "{\"version\":\"1.0\",\"createSurface\":{\"surfaceId\":\"ledger\",\"catalogId\":\"urn:octop:ui:1\",\"components\":[{\"component\":\"Column\",\"id\":\"root\",\"children\":[\"heading\",\"chart\",\"table\"]},{\"id\":\"heading\",\"component\":\"Text\",\"variant\":\"h2\",\"text\":\"Branch margins\"},{\"id\":\"chart\",\"component\":\"Chart\",\"x\":\"Branch\",\"y\":\"Margin\",\"kind\":\"bar\",\"rows\":{\"@path\":\"/items\"}},{\"id\":\"table\",\"component\":\"Table\",\"columns\":[\"Branch\",\"Margin\"],\"rows\":{\"@path\":\"/items\"}}],\"dataModel\":{\"items\":[{\"Branch\":\"South\",\"Margin\":12},{\"Branch\":\"West\",\"Margin\":-7},{\"Branch\":\"Central\",\"Margin\":62},{\"Branch\":\"East\",\"Margin\":-21},{\"Branch\":\"North\",\"Margin\":14},{\"Branch\":\"Lake\",\"Margin\":83},{\"Branch\":\"Grove\",\"Margin\":51},{\"Branch\":\"Bay\",\"Margin\":32},{\"Branch\":\"Park\",\"Margin\":75},{\"Branch\":\"Valley\",\"Margin\":33},{\"Branch\":\"Hill\",\"Margin\":17},{\"Branch\":\"Harbor\",\"Margin\":55}]}}}"
+  },
+  {
+    "name": "emissions",
+    "title": "Commuter audit",
+    "source": "{\"version\":\"1.0\",\"createSurface\":{\"surfaceId\":\"emissions\",\"catalogId\":\"urn:octop:ui:1\",\"components\":[{\"component\":\"Column\",\"id\":\"root\",\"children\":[\"heading\",\"chart\",\"table\"]},{\"id\":\"heading\",\"component\":\"Text\",\"variant\":\"h2\",\"text\":\"Commuter audit\"},{\"id\":\"chart\",\"component\":\"Chart\",\"x\":\"Route\",\"y\":\"Carbon\",\"kind\":\"line\",\"rows\":{\"@path\":\"/items\"}},{\"id\":\"table\",\"component\":\"Table\",\"columns\":[\"Route\",\"Carbon\"],\"rows\":{\"@path\":\"/items\"}}],\"dataModel\":{\"items\":[{\"Route\":\"Rail\",\"Carbon\":18.7},{\"Route\":\"Car\",\"Carbon\":120.1},{\"Route\":\"Bus\",\"Carbon\":38.9}]}}}"
+  },
+  {
+    "name": "clinic",
+    "title": "Clinic schedule",
+    "source": "{\"version\":\"1.0\",\"createSurface\":{\"surfaceId\":\"clinic\",\"catalogId\":\"urn:octop:ui:1\",\"components\":[{\"component\":\"Column\",\"id\":\"root\",\"children\":[\"heading\",\"chart\",\"table\"]},{\"id\":\"heading\",\"component\":\"Text\",\"variant\":\"h2\",\"text\":\"Clinic schedule\"},{\"id\":\"chart\",\"component\":\"Chart\",\"x\":\"Ward\",\"y\":\"Beds\",\"kind\":\"bar\",\"rows\":{\"@path\":\"/items\"}},{\"id\":\"table\",\"component\":\"Table\",\"columns\":[\"Ward\",\"Beds\"],\"rows\":{\"@path\":\"/items\"}}],\"dataModel\":{\"items\":[{\"Ward\":\"A\",\"Beds\":12},{\"Ward\":\"B\",\"Beds\":4},{\"Ward\":\"C\",\"Beds\":0}]}}}"
+  },
+  {
+    "name": "energy",
+    "title": "电力负荷",
+    "source": "{\"version\":\"1.0\",\"createSurface\":{\"surfaceId\":\"energy\",\"catalogId\":\"urn:octop:ui:1\",\"components\":[{\"component\":\"Column\",\"id\":\"root\",\"children\":[\"heading\",\"chart\",\"table\"]},{\"id\":\"heading\",\"component\":\"Text\",\"variant\":\"h2\",\"text\":\"电力负荷\"},{\"id\":\"chart\",\"component\":\"Chart\",\"x\":\"时段\",\"y\":\"千瓦\",\"kind\":\"line\",\"rows\":{\"@path\":\"/items\"}},{\"id\":\"table\",\"component\":\"Table\",\"columns\":[\"时段\",\"千瓦\"],\"rows\":{\"@path\":\"/items\"}}],\"dataModel\":{\"items\":[{\"时段\":\"早\",\"千瓦\":35},{\"时段\":\"午\",\"千瓦\":81},{\"时段\":\"晚\",\"千瓦\":132}]}}}"
+  },
+  {
+    "name": "portfolio",
+    "title": "Trading returns",
+    "source": "{\"version\":\"1.0\",\"createSurface\":{\"surfaceId\":\"portfolio\",\"catalogId\":\"urn:octop:ui:1\",\"components\":[{\"component\":\"Column\",\"id\":\"root\",\"children\":[\"heading\",\"chart\",\"table\"]},{\"id\":\"heading\",\"component\":\"Text\",\"variant\":\"h2\",\"text\":\"Trading returns\"},{\"id\":\"chart\",\"component\":\"Chart\",\"x\":\"Month\",\"y\":\"Net\",\"kind\":\"bar\",\"rows\":{\"@path\":\"/items\"}},{\"id\":\"table\",\"component\":\"Table\",\"columns\":[\"Month\",\"Net\"],\"rows\":{\"@path\":\"/items\"}}],\"dataModel\":{\"items\":[{\"Month\":\"March\",\"Net\":-432.13},{\"Month\":\"April\",\"Net\":-27.19},{\"Month\":\"May\",\"Net\":0}]}}}"
+  },
+  {
+    "name": "traffic",
+    "title": "Referral volume",
+    "source": "{\"version\":\"1.0\",\"createSurface\":{\"surfaceId\":\"traffic\",\"catalogId\":\"urn:octop:ui:1\",\"components\":[{\"component\":\"Column\",\"id\":\"root\",\"children\":[\"heading\",\"chart\",\"table\"]},{\"id\":\"heading\",\"component\":\"Text\",\"variant\":\"h2\",\"text\":\"Referral volume\"},{\"id\":\"chart\",\"component\":\"Chart\",\"x\":\"Source\",\"y\":\"Visits\",\"kind\":\"line\",\"rows\":{\"@path\":\"/items\"}},{\"id\":\"table\",\"component\":\"Table\",\"columns\":[\"Source\",\"Visits\"],\"rows\":{\"@path\":\"/items\"}}],\"dataModel\":{\"items\":[{\"Source\":\"Direct\",\"Visits\":9871},{\"Source\":\"Partner\",\"Visits\":244},{\"Source\":\"Social\",\"Visits\":866}]}}}"
+  },
+  {
+    "name": "capacity",
+    "title": "Warehouse capacity",
+    "source": "{\"version\":\"1.0\",\"createSurface\":{\"surfaceId\":\"capacity\",\"catalogId\":\"urn:octop:ui:1\",\"components\":[{\"component\":\"Column\",\"id\":\"root\",\"children\":[\"heading\",\"chart\",\"table\"]},{\"id\":\"heading\",\"component\":\"Text\",\"variant\":\"h2\",\"text\":\"Warehouse capacity\"},{\"id\":\"chart\",\"component\":\"Chart\",\"x\":\"Depot\",\"y\":\"Free\",\"kind\":\"bar\",\"rows\":{\"@path\":\"/items\"}},{\"id\":\"table\",\"component\":\"Table\",\"columns\":[\"Depot\",\"Free\"],\"rows\":{\"@path\":\"/items\"}}],\"dataModel\":{\"items\":[{\"Depot\":\"Oxford\",\"Free\":0},{\"Depot\":\"Reading\",\"Free\":0}]}}}"
+  },
+  {
+    "name": "timeline",
+    "title": "Release milestones",
+    "source": "{\"version\":\"1.0\",\"createSurface\":{\"surfaceId\":\"timeline\",\"catalogId\":\"urn:octop:ui:1\",\"components\":[{\"component\":\"Column\",\"id\":\"root\",\"children\":[\"heading\",\"agenda\"]},{\"id\":\"heading\",\"component\":\"Text\",\"variant\":\"h2\",\"text\":\"Release milestones\"},{\"id\":\"agenda\",\"component\":\"Timeline\",\"items\":{\"@path\":\"/items\"}}],\"dataModel\":{\"items\":[{\"title\":\"Freeze\",\"detail\":\"09:00\"},{\"title\":\"Canary\",\"detail\":\"11:00\"}]}}}"
+  },
+  {
+    "name": "onboard",
+    "title": "Team onboarding",
+    "source": "{\"version\":\"1.0\",\"createSurface\":{\"surfaceId\":\"onboard\",\"catalogId\":\"urn:octop:ui:1\",\"components\":[{\"component\":\"Column\",\"id\":\"root\",\"children\":[\"heading\",\"agenda\"]},{\"id\":\"heading\",\"component\":\"Text\",\"variant\":\"h2\",\"text\":\"Team onboarding\"},{\"id\":\"agenda\",\"component\":\"Timeline\",\"items\":{\"@path\":\"/items\"}}],\"dataModel\":{\"items\":[{\"title\":\"Device pickup\",\"detail\":\"09:00\"},{\"title\":\"Account setup\",\"detail\":\"11:00\"}]}}}"
+  },
+  {
+    "name": "launch",
+    "title": "新品发布",
+    "source": "{\"version\":\"1.0\",\"createSurface\":{\"surfaceId\":\"launch\",\"catalogId\":\"urn:octop:ui:1\",\"components\":[{\"component\":\"Column\",\"id\":\"root\",\"children\":[\"heading\",\"agenda\"]},{\"id\":\"heading\",\"component\":\"Text\",\"variant\":\"h2\",\"text\":\"新品发布\"},{\"id\":\"agenda\",\"component\":\"Timeline\",\"items\":{\"@path\":\"/items\"}}],\"dataModel\":{\"items\":[{\"title\":\"预售\",\"detail\":\"09:00\"},{\"title\":\"首发\",\"detail\":\"11:00\"}]}}}"
+  },
+  {
+    "name": "volunteer",
+    "title": "Volunteer shifts",
+    "source": "{\"version\":\"1.0\",\"createSurface\":{\"surfaceId\":\"volunteer\",\"catalogId\":\"urn:octop:ui:1\",\"components\":[{\"component\":\"Column\",\"id\":\"root\",\"children\":[\"heading\",\"options\"]},{\"id\":\"heading\",\"component\":\"Text\",\"variant\":\"h2\",\"text\":\"Volunteer shifts\"},{\"id\":\"options\",\"component\":\"MultiSelect\",\"label\":\"staff\",\"value\":{\"@path\":\"/items\"},\"options\":[{\"value\":\"Kitchen\",\"label\":\"Kitchen\"},{\"value\":\"Cleanup\",\"label\":\"Cleanup\"}]}],\"dataModel\":{\"items\":[\"Kitchen\"]}}}"
+  },
+  {
+    "name": "languages",
+    "title": "Support coverage",
+    "source": "{\"version\":\"1.0\",\"createSurface\":{\"surfaceId\":\"languages\",\"catalogId\":\"urn:octop:ui:1\",\"components\":[{\"component\":\"Column\",\"id\":\"root\",\"children\":[\"heading\",\"options\"]},{\"id\":\"heading\",\"component\":\"Text\",\"variant\":\"h2\",\"text\":\"Support coverage\"},{\"id\":\"options\",\"component\":\"MultiSelect\",\"label\":\"languages\",\"value\":{\"@path\":\"/items\"},\"options\":[{\"value\":\"English\",\"label\":\"English\"},{\"value\":\"中文\",\"label\":\"中文\"}]}],\"dataModel\":{\"items\":[\"English\"]}}}"
+  },
+  {
+    "name": "lodging",
+    "title": "Accommodation",
+    "source": "{\"version\":\"1.0\",\"createSurface\":{\"surfaceId\":\"lodging\",\"catalogId\":\"urn:octop:ui:1\",\"components\":[{\"component\":\"Column\",\"id\":\"root\",\"children\":[\"heading\",\"options\"]},{\"id\":\"heading\",\"component\":\"Text\",\"variant\":\"h2\",\"text\":\"Accommodation\"},{\"id\":\"options\",\"component\":\"MultiSelect\",\"label\":\"rooms\",\"value\":{\"@path\":\"/items\"},\"options\":[{\"value\":\"Accessible\",\"label\":\"Accessible\"},{\"value\":\"Quiet\",\"label\":\"Quiet\"}]}],\"dataModel\":{\"items\":[\"Accessible\"]}}}"
+  },
+  {
+    "name": "quality",
+    "title": "Factory inspection",
+    "source": "{\"version\":\"1.0\",\"createSurface\":{\"surfaceId\":\"quality\",\"catalogId\":\"urn:octop:ui:1\",\"components\":[{\"component\":\"Column\",\"id\":\"root\",\"children\":[\"heading\",\"text\",\"pass\"]},{\"id\":\"heading\",\"component\":\"Text\",\"variant\":\"h2\",\"text\":\"Factory inspection\"},{\"id\":\"text\",\"component\":\"TextField\",\"label\":\"Lot\",\"value\":{\"@path\":\"/code\"}},{\"id\":\"pass\",\"component\":\"CheckBox\",\"label\":\"Pass\",\"value\":{\"@path\":\"/items\"}}],\"dataModel\":{\"items\":true}}}"
+  },
+  {
+    "name": "recovery",
+    "title": "Storm response",
+    "source": "{\"version\":\"1.0\",\"createSurface\":{\"surfaceId\":\"recovery\",\"catalogId\":\"urn:octop:ui:1\",\"components\":[{\"component\":\"Column\",\"id\":\"root\",\"children\":[\"heading\",\"text\",\"pass\"]},{\"id\":\"heading\",\"component\":\"Text\",\"variant\":\"h2\",\"text\":\"Storm response\"},{\"id\":\"text\",\"component\":\"TextField\",\"label\":\"Zone\",\"value\":{\"@path\":\"/code\"}},{\"id\":\"pass\",\"component\":\"CheckBox\",\"label\":\"Ready\",\"value\":{\"@path\":\"/items\"}}],\"dataModel\":{\"items\":false}}}"
+  }
+]

@@ -20,6 +20,7 @@ from octop_gateway.models import (
 )
 
 from octop.i18n.domains.stream import format_stream_error
+from octop.infra.gateway.process.interactive_answers import text_channel_chunks
 from octop.infra.gateway.threads import ThreadRegistry
 from octop.infra.gateway.ws.ws_hub import WebSocketHub
 from octop.infra.utils.locale import resolve_locale
@@ -109,16 +110,12 @@ class CliChannel(BaseChannel):
             await self._hub.push(conn_id, {"type": "done"})
             return
 
+        locale = resolve_locale(channel_type=self.channel_type, metadata=message.metadata)
         try:
-            async for chunk in processor.iter_turn_chunks(message):
+            async for chunk in text_channel_chunks(processor.iter_turn_chunks(message), locale):
                 await self._hub.push(conn_id, chunk)
         except Exception as exc:
             logger.exception("cli turn failed")
-            meta = message.metadata if isinstance(message.metadata, dict) else None
-            locale = resolve_locale(
-                channel_type=str(getattr(message, "channel_type", "") or ""),
-                metadata=meta,
-            )
             await self._hub.push(
                 conn_id,
                 {"type": "error", "message": format_stream_error(exc, locale)},

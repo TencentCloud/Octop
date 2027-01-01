@@ -1,4 +1,9 @@
 export const queryKeys = {
+  artifacts: {
+    list: (userId?: number) => ["ui-artifacts", userId, "list"] as const,
+    detail: (userId?: number, id?: string) =>
+      ["ui-artifacts", userId, "detail", id] as const,
+  },
   connectors: {
     all: ["connectors"] as const,
     instances: (agentId?: string | null) =>

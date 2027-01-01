@@ -1,5 +1,6 @@
 import { forwardRef, type HTMLAttributes, type ReactNode } from "react";
 import { Button, cn, ConversationContent, Loader } from "@octop/ui";
+import { UserContent } from "@/components/GenerativeUI";
 import { isProjectRuntimeId } from "@/api/modules/workspaces";
 import type { HitlDecisionHandler } from "@/api/types/hitl";
 import type { ChatMessage } from "../hooks/useChat";
@@ -252,27 +253,33 @@ export function renderMessageGroup(
           ctx.registerBubbleRef(msg.id, el);
         }}
       >
-        {ctx.projectStyle && msg.role === "user" ? (
-          <ProjectUserMessageBubble
-            message={msg}
-            agentId={ctx.agentId}
-            composerLookups={ctx.composerLookups}
-            onEditUserMessage={ctx.onEditUserMessage}
-            onWithdrawSteer={ctx.onWithdrawSteer}
-            hideAvatar={hideAvatars}
-          />
-        ) : (
-          <MessageBubble
-            message={msg}
-            agentId={ctx.agentId}
-            composerLookups={ctx.composerLookups}
-            onRegenerate={ctx.onRegenerate}
-            onDisableStreamUsage={ctx.onDisableStreamUsage}
-            onEditUserMessage={ctx.onEditUserMessage}
-            onWithdrawSteer={ctx.onWithdrawSteer}
-            showAvatar={!hideAvatars}
-          />
-        )}
+        <UserContent id={msg.id} content={msg.content}>
+          {(receipt) =>
+            ctx.projectStyle && msg.role === "user" ? (
+              <ProjectUserMessageBubble
+                message={msg}
+                receipt={receipt}
+                agentId={ctx.agentId}
+                composerLookups={ctx.composerLookups}
+                onEditUserMessage={ctx.onEditUserMessage}
+                onWithdrawSteer={ctx.onWithdrawSteer}
+                hideAvatar={hideAvatars}
+              />
+            ) : (
+              <MessageBubble
+                message={msg}
+                receipt={receipt}
+                agentId={ctx.agentId}
+                composerLookups={ctx.composerLookups}
+                onRegenerate={ctx.onRegenerate}
+                onDisableStreamUsage={ctx.onDisableStreamUsage}
+                onEditUserMessage={ctx.onEditUserMessage}
+                onWithdrawSteer={ctx.onWithdrawSteer}
+                showAvatar={!hideAvatars}
+              />
+            )
+          }
+        </UserContent>
       </div>
     );
   }

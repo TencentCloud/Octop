@@ -104,5 +104,26 @@ def test_migration_leaves_thread_artifacts_untouched(tmp_path: Path) -> None:
     assert after.artifacts == before.artifacts
     names = _tables(db)
     assert "thread_search_docs" not in names
-    assert not any("artifact" in name and name != "threads" for name in names)
+    # Only explicit saves populate the private library. Search migrations must
+    # leave thread attachment paths in the original column.
+    assert {name for name in names if "artifact" in name} == {"ui_artifacts"}
+    with db.connect() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM ui_artifacts").fetchone()[0] == 0
+    db.close()
+
+
+def test_existing_v36_reconciles_private_library(tmp_path: Path) -> None:
+    db = SqlitePool(tmp_path / "octop.db")
+    run_migrations(db)
+    with db.transaction() as conn:
+        conn.execute("DROP TABLE ui_artifacts")
+    run_migrations(db)
+    assert "ui_artifacts" in _tables(db)
+    with db.transaction() as conn:
+        conn.execute("DROP INDEX idx_ui_artifacts_owner")
+    run_migrations(db)
+    with db.connect() as conn:
+        assert conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='index' AND name='idx_ui_artifacts_owner'"
+        ).fetchone()
     db.close()

@@ -17,7 +17,7 @@ import {
   Textarea,
   cn,
 } from "@octop/ui";
-import Markdown from "@/components/Markdown/LazyMarkdown";
+import { AssistantContent, type FormReceipt } from "@/components/GenerativeUI";
 import { useTranslation } from "react-i18next";
 import type { ChatMessage } from "../hooks/useChat";
 import UserMessageComposerTags, {
@@ -71,6 +71,7 @@ export { ToolDetailsInline } from "./MessageBubbleParts";
 
 interface MessageBubbleProps {
   message: ChatMessage;
+  receipt?: FormReceipt;
   agentId?: string | null;
   composerLookups?: ComposerTagLookups;
   onRegenerate?: (messageId: string) => void;
@@ -96,6 +97,7 @@ interface MessageBubbleProps {
 
 function MessageBubble({
   message,
+  receipt,
   agentId = null,
   composerLookups,
   onRegenerate,
@@ -452,7 +454,9 @@ function MessageBubble({
                     agentId={agentId}
                   />
                   {message.content && (
-                    <div data-find-content>{message.content}</div>
+                    <div data-find-content>
+                      {receipt?.card ?? message.content}
+                    </div>
                   )}
                 </div>
               )}
@@ -481,7 +485,7 @@ function MessageBubble({
             />
             {textContent && (
               <MessageResponse data-find-content>
-                <Markdown
+                <AssistantContent
                   content={textContent}
                   isStreaming={isStreaming}
                   streamId={message.id}
@@ -501,6 +505,7 @@ function MessageBubble({
         {showMetaRow && (
           <MessageBubbleMetaRow
             message={message}
+            receiptText={receipt?.text}
             isUser={isUser}
             isEditing={isEditing}
             isStreaming={isStreaming}

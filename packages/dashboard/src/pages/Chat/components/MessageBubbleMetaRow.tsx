@@ -12,6 +12,7 @@ import {
 
 interface MessageBubbleMetaRowProps {
   message: ChatMessage;
+  receiptText?: string;
   isUser: boolean;
   isEditing: boolean;
   isStreaming: boolean;
@@ -33,6 +34,7 @@ interface MessageBubbleMetaRowProps {
 
 export function MessageBubbleMetaRow({
   message,
+  receiptText,
   isUser,
   isEditing,
   isStreaming,
@@ -52,6 +54,7 @@ export function MessageBubbleMetaRow({
   onForkAssistantMessage,
 }: MessageBubbleMetaRowProps) {
   const { t } = useTranslation();
+  const editLabel = t(receiptText ? "genui.editRaw" : "common.edit");
 
   return (
     <div
@@ -73,7 +76,9 @@ export function MessageBubbleMetaRow({
             className="m-0 flex items-center justify-end gap-1 p-0"
             role="group"
           >
-            {message.content ? <CopyButton text={message.content} /> : null}
+            {message.content ? (
+              <CopyButton text={receiptText ?? message.content} />
+            ) : null}
             {onWithdrawSteer && message.steerPending ? (
               <MessageAction
                 className={USER_MSG_ACTION_BTN_CLASS}
@@ -88,8 +93,8 @@ export function MessageBubbleMetaRow({
               <MessageAction
                 className={USER_MSG_ACTION_BTN_CLASS}
                 onClick={onStartEdit}
-                tooltip={t("common.edit")}
-                label={t("common.edit")}
+                tooltip={editLabel}
+                label={editLabel}
               >
                 <Pencil size={13} />
               </MessageAction>

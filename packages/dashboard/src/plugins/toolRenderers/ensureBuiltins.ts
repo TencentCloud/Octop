@@ -1,3 +1,4 @@
+import { ArtifactTool, SurfaceTool } from "@/components/GenerativeUI";
 import * as React from "react";
 import * as ReactJSX from "react/jsx-runtime";
 import { DefaultToolRenderer } from "./builtin/DefaultToolRenderer";
@@ -29,6 +30,16 @@ export function ensureBuiltinToolRenderers(): void {
     id: "default",
     pluginId: "builtin",
     component: DefaultToolRenderer,
+  });
+  registerToolRenderer({
+    id: "artifact",
+    pluginId: "builtin",
+    component: ArtifactTool,
+  });
+  registerToolRenderer({
+    id: "a2ui",
+    pluginId: "builtin",
+    component: SurfaceTool,
   });
   void builtinPluginHost;
 }

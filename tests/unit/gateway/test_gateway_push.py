@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from octop_gateway.models import ChannelSubject
 
+from octop.i18n import tr
 from octop.infra.db.migrate import run_migrations
 from octop.infra.db.pool import SqlitePool
 from octop.infra.db.repos.agents import AgentRepo
@@ -100,6 +101,17 @@ async def test_rebind_repairs_stale_session_agent_id(gateway: Gateway) -> None:
     assert row.agent_id == "a1"
 
 
+@pytest.mark.parametrize("channel", ["feishu", "cli", "mcp", "dashboard"])
+async def test_push_text_keeps_views_in_dashboard_only(gateway: Gateway, channel: str) -> None:
+    subject = ChannelSubject(subject_id="ou_1", chat_type="dm", metadata={"locale": "en"})
+    source = "Total 42\n```a2ui\n{}\n```"
+    await gateway.push_text(channel, "ch-1", subject, source)
+    expected = (
+        source if channel == "dashboard" else "Total 42\n" + tr("channel.interactive_answer", "en")
+    )
+    gateway._channel_manager.push_text.assert_awaited_once_with("ch-1", subject, expected)
+
+
 @pytest.mark.asyncio
 async def test_push_text_strips_thinking_when_disabled(gateway: Gateway) -> None:
     subject = ChannelSubject(subject_id="ou_1", chat_type="dm", metadata={})
@@ -143,6 +155,34 @@ async def test_push_text_formats_thinking_when_enabled(gateway: Gateway) -> None
     assert gateway._channel_manager.push_text.await_args.args[2] == (
         "💭 Thinking: secret\n\n可见回复"
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "channel,fail_image", [("telegram", False), ("telegram", True), ("custom", False)]
+)
+async def test_proactive_chart_keeps_summary_without_link_or_retry(
+    gateway: Gateway, channel: str, fail_image: bool
+) -> None:
+    manager = gateway._channel_manager
+    manager.push_content = AsyncMock(
+        side_effect=RuntimeError("unavailable") if fail_image else None
+    )
+    subject = ChannelSubject(subject_id="reader", chat_type="direct", metadata={})
+    report = (
+        'Weekly counts\n```a2ui\n{"version":"1.0","createSurface":{"surfaceId":"counts",'
+        '"catalogId":"urn:octop:ui:1","components":[{"id":"root","component":"Chart",'
+        '"kind":"bar","x":"day","y":"count","rows":[{"day":"Mon","count":5}]}]}}\n```'
+    )
+    await gateway.push_text(channel, "ch-1", subject, report)
+    manager.push_text.assert_awaited_once()
+    text = manager.push_text.await_args.args[2]
+    assert "Weekly counts" in text and "createSurface" not in text and "/session/" not in text
+    if channel == "custom":
+        manager.push_content.assert_not_awaited()
+        return
+    manager.push_content.assert_awaited_once()
+    assert manager.push_content.await_args.args[2][0].mime_type == "image/png"
 
 
 @pytest.mark.asyncio

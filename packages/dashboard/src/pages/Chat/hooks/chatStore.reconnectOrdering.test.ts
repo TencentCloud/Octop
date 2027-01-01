@@ -262,7 +262,17 @@ it("reconnects by subscribing without resending the user message", async () => {
   });
   old.frame({ type: "token", content: "ghost" });
   resumed.frame({ type: "token", content: " second" });
+  const listener = vi.fn();
+  const unsubscribe = store.onStreamEvent(listener);
   resumed.frame({ type: "done" });
+  unsubscribe();
+  expect(listener).toHaveBeenCalledWith(
+    expect.objectContaining({
+      kind: "streamEnd",
+      sessionId: session,
+      reattached: true,
+    }),
+  );
   expect(store.getSnapshot(session).messages.at(-1)?.content).toBe(
     "first second",
   );

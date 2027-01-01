@@ -13,7 +13,9 @@ from octop.infra.gateway.hitl.coordinator import (
     decision_rejection_reason,
 )
 from octop.infra.gateway.hitl.format import normalize_hitl_request
+from octop.infra.gateway.process.interactive_answers import text_channel_chunks
 from octop.infra.gateway.threads import ThreadRegistry
+from octop.infra.utils.locale import Locale, locale_from_user_row
 from octop.infra.utils.ulid import new_ulid
 
 if TYPE_CHECKING:
@@ -87,6 +89,7 @@ class AgentMcpGatewayService:
             chunks,
             expert_id=row.agent_id,
             thread_id=thread,
+            locale=locale_from_user_row(user),
         )
 
     async def resume_expert(
@@ -126,6 +129,7 @@ class AgentMcpGatewayService:
             chunks,
             expert_id=row.agent_id,
             thread_id=thread_id,
+            locale=locale_from_user_row(user),
         )
 
     async def _iter_resume_chunks(
@@ -276,14 +280,13 @@ class AgentMcpGatewayService:
         *,
         expert_id: str,
         thread_id: str,
+        locale: Locale,
     ) -> dict[str, Any]:
         text_parts: list[str] = []
         error: dict[str, Any] | None = None
         approval: dict[str, Any] | None = None
         usage: dict[str, Any] | None = None
-        async for chunk in chunks:
-            if not isinstance(chunk, dict):
-                continue
+        async for chunk in text_channel_chunks(chunks, locale):
             kind = str(chunk.get("type") or "")
             if kind in {"token", "delta"}:
                 text = chunk.get("content", chunk.get("text", ""))

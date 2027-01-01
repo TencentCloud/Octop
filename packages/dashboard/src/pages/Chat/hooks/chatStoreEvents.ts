@@ -13,6 +13,7 @@ export interface ToolEvent {
 export type StreamEventKind = "streamStart" | "streamEnd" | "streamResume";
 
 export interface StreamEvent {
+  reattached?: boolean;
   kind: StreamEventKind;
   sessionId: string;
   cancelled?: boolean;

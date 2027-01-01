@@ -1488,7 +1488,7 @@ class GlobalProcessor:
         im_turn = bool(msg.channel_type) and not ThreadRegistry.is_virtual_channel(channel_type)
         usage_tracker = turn.usage
         history_tracker = TurnHistoryTracker.from_request({})
-        projection_state = StreamProjectionState()
+        projection_state = StreamProjectionState(message_repo=self._thread_message_repo)
         try:
             model_route = self._resolve_harness_model_route(
                 agent_id,
@@ -1626,6 +1626,13 @@ class GlobalProcessor:
                         user_id=user_id,
                         session_key=session_key,
                         channel_type=channel_type,
+                        chat_type=(
+                            chat_type_from_message(msg)
+                            if msg.channel_subject
+                            and msg.channel_subject.chat_type != "group"
+                            and not (msg.metadata or {}).get("is_group")
+                            else None
+                        ),
                     ),
                     chunk_observer=observe_im,
                 )

@@ -234,6 +234,72 @@ when changing a role template.
 | `POST` | `/knowledge-bases/{kb_id}/documents/batch` | readable base | Read-only batch projection: body `{"ids": [...], "view": "metadata" \| "status" \| "excerpt"}`. `ids` accepts 1–100 items before deduplication and returns an array in deduplicated input order; missing, moved-out, or cross-base IDs are omitted. `metadata` returns full rows with accurate `has_original` and empty `chunk_excerpt`; `status` returns `{id, status, chunk_count, error_message, updated_at}`; `excerpt` returns `{id, updated_at, chunk_excerpt}` for readable, ready files |
 | `GET` | `/knowledge-bases/{kb_id}/documents/navigation` | readable base | Lightweight full-base file list (excluding folders) in path order with only `{id, path, filename, content_type, source_url}` for preview prev/next; performs no original-file or excerpt reads |
 
+## Private interactive answers
+
+All routes require the current user's credentials. Saved copies survive deletion of the original chat.
+
+| Method | Path | Result |
+| --- | --- | --- |
+| GET | `/ui-artifacts` | Owned metadata, newest first |
+| POST | `/ui-artifacts` | Save `title`, `source`, `kind` (`artifact` or `a2ui`), `agent_id` and `thread_id` from an owned dashboard chat or supported private messaging thread |
+| GET | `/ui-artifacts/{key}` | Metadata with sources in `versions`, oldest first |
+| PATCH | `/ui-artifacts/{key}` | Supply `revision` and changes to `title`, `source`, `favorite` or `archived` |
+| DELETE | `/ui-artifacts/{key}?revision=N` | Delete all versions and return HTTP 204 |
+
+A stale revision returns HTTP 409. The revision counter includes metadata edits and is independent of the number of retained sources.
+
+The detail response includes `can_refresh` for eligible dashboard conversations. For saved native views with bound rows, use the existing cron API with `session_key` set to `artifact:<artifact_id>:<thread_id>`, `task_type` set to `agent`, and both `fresh_thread` and `allow_all` set to false. The run checks the owner, expert, thread and revision again before writing. See [scheduled refresh](generative-ui.md#scheduled-refresh).
+
+## AG-UI expert runs
+
+Use the regular authenticated Octop API. Create a dashboard thread with `POST /agents/{agent_id}/threads` and pass its returned `thread_id` as `threadId`. The caller must own the thread and have access to the expert.
+
+`POST /agents/{agent_id}/ag-ui` accepts an [AG-UI](https://docs.ag-ui.com/introduction) text run and returns `text/event-stream`. Use a new run ID for each turn.
+
+```json
+{
+  "threadId": "<Octop thread ID>",
+  "runId": "example-1",
+  "messages": [{"id": "m1", "role": "user", "content": "Show a weekly progress chart."}],
+  "tools": [],
+  "context": [],
+  "state": {},
+  "forwardedProps": {}
+}
+```
+
+For a text turn, only the last user text is submitted. Octop owns history, available tools and permissions. Nonempty client tool and resume lists are rejected. Client state, context and unrecognized forwarded properties are ignored. This endpoint uses the same dashboard session binding as a web chat.
+
+The stream emits `RUN_STARTED`, assistant `TEXT_MESSAGE_*` deltas and `RUN_FINISHED` or `RUN_ERROR`. Tool calls and results are emitted together once a result arrives. A `CUSTOM` event named `octop.ui` carries offloaded tool UI data by call ID. Other custom events include `octop.usage` and `octop.hitl_required`. Resolve pending approvals through Octop before submitting another run. See [interactive answers](generative-ui.md) for the supported UI formats.
+
+Set `"forwardedProps": {"octopViews": true}` to separate interactive answers from assistant prose. By default the text deltas retain the original Markdown. With this option, each supported completed view produces a `CUSTOM` event named `octop.view` after its `TEXT_MESSAGE_END`. Its `value` includes the parent `messageId`, zero-based `index` within that message, `kind`, `title`, `summary` and `data`. The title and summary may be empty. For `a2ui`, data is an array of A2UI messages. For `artifact`, data is untrusted HTML source. Validate before rendering and keep scripts disabled. Incomplete or unreadable blocks produce a text hint. This Octop extension leaves stored history unchanged.
+
+### Streaming native views
+
+Set `forwardedProps.a2ui` to `true` to receive native views as AG-UI activities. This takes precedence over `octopViews` for A2UI. HTML still arrives in a separate `octop.view` event.
+
+- `STATE_SNAPSHOT` lists active `surfaceIds`. A replacement `ACTIVITY_SNAPSHOT` for each surface has `activityType` equal to `a2ui-surface` and an array in `content.a2ui_operations`. Key activities by thread and message ID.
+- One complete JSON operation per line supports a provisional `building` snapshot followed by `ACTIVITY_DELTA` patches. Apply the JSON Patch to the activity content. Keep inputs disabled during construction. On completion replace the content with the final snapshot. Handle `ready`, `deleted` and `failed`. An invalid replacement restores the prior valid snapshot if available. Validate operations against your own renderer catalog.
+- `STATE_DELTA` replaces the list of active IDs. After a disconnect, `GET /agents/{agent_id}/ag-ui/threads/{thread_id}` returns an array of snapshot events reconstructed from the last 24 stored assistant messages, retaining up to 16 surfaces. The read neither starts a model run nor replays in-flight tokens. Unsaved browser edits stay local.
+
+After the user reviews a button action, send a new run on the same thread with an empty `messages` list and the following `forwardedProps` shape.
+
+```json
+{
+  "a2ui": true,
+  "a2uiAction": {
+    "userAction": {
+      "surfaceId": "plan",
+      "sourceComponentId": "apply",
+      "name": "plan",
+      "context": {"days": 5}
+    }
+  }
+}
+```
+
+The button, event name and context keys must match a stored surface or the request fails with HTTP 422. Values are untrusted user input. Octop submits the action as a regular user turn. Tool approvals still apply.
+
 ## Chat (WebSocket)
 
 Submit a dashboard approval with its `pending_id`. The server continues an

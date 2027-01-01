@@ -120,6 +120,7 @@ export function JobDrawer({
   const remote = isBridgeAgentId(activeAgentId);
   const scheduleMode = Form.useWatch("_scheduleMode", form);
   const freshThread = Form.useWatch("fresh_thread", form);
+  const refresh = editingJob?.session_key?.startsWith("artifact:");
   const sessionTarget = Form.useWatch("session_target", form);
   const taskType = Form.useWatch("task_type", form);
   const scriptSource = Form.useWatch("script_source", form);
@@ -515,7 +516,7 @@ export function JobDrawer({
                 { required: true, message: t("cronJobs.pleaseSelectTaskType") },
               ]}
             >
-              <Select>
+              <Select disabled={refresh}>
                 <Select.Option value="agent">
                   {t("cronJobs.form.taskTypeAgent")}
                 </Select.Option>
@@ -544,7 +545,7 @@ export function JobDrawer({
                 valuePropName="checked"
                 tooltip={t("cronJobs.form.allowAllTooltip")}
               >
-                <Switch />
+                <Switch disabled={refresh} />
               </Form.Item>
             ) : null}
 
@@ -685,7 +686,7 @@ export function JobDrawer({
               valuePropName="checked"
               tooltip={t("cronJobs.form.freshThreadTooltip")}
             >
-              <Switch />
+              <Switch disabled={refresh} />
             </Form.Item>
 
             {!freshThread && (
@@ -702,11 +703,16 @@ export function JobDrawer({
                   initialValue={LATEST_SESSION_TARGET}
                   extra={
                     <FieldHint>
-                      {t("cronJobs.form.sessionKeyDefault")}
+                      {t(
+                        refresh
+                          ? "genui.refreshConsent"
+                          : "cronJobs.form.sessionKeyDefault",
+                      )}
                     </FieldHint>
                   }
                 >
                   <Select
+                    disabled={refresh}
                     showSearch
                     loading={sessionsLoading}
                     options={sessionSelectOptions}

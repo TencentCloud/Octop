@@ -330,6 +330,7 @@ export async function attachThread(
   state.abortController = controller;
 
   let finished = false;
+  let reattached = false;
   const finish = (mode: "all" | "host" = "all", cancelled = false) => {
     if (finished) return;
     finished = true;
@@ -351,6 +352,7 @@ export async function attachThread(
     emitStreamEvent({
       kind: "streamEnd",
       sessionId,
+      ...(reattached && !cancelled ? { reattached: true } : {}),
       ...(cancelled ? { cancelled: true } : {}),
     });
     onStreamEnd?.();
@@ -407,6 +409,7 @@ export async function attachThread(
 
         if (data.type === "turn_status") {
           if (turnStatusAction(Boolean(data.active)) === "expect_stream") {
+            reattached = true;
             if (!state.isStreaming) {
               state.runUsage = null;
               usageSamplesByState.delete(state);

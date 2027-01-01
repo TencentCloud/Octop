@@ -4,6 +4,7 @@ import { Navigate, useLocation } from "react-router-dom";
 import { useLayoutMode } from "../context/LayoutModeContext";
 
 // Lazy-loaded pages — Common
+const ArtifactLibrary = lazy(() => import("../pages/ArtifactLibrary"));
 const ExpertsPage = lazy(() => import("../pages/Experts"));
 const CronJobsPage = lazy(() => import("../pages/Control/CronJobs"));
 const ConnectorsPage = lazy(() => import("../pages/Agent/Connectors"));
@@ -67,6 +68,7 @@ export interface RouteConfig {
 
 export const pathToKey: Record<string, string> = {
   "/chat": "chat",
+  "/artifacts": "artifacts",
   "/session": "chat",
   // Common
   "/experts": "experts",
@@ -179,6 +181,7 @@ export function resolveSelectedKey(pathname: string): string {
 }
 
 export const routeConfigs: RouteConfig[] = [
+  { path: "/artifacts", element: <ArtifactLibrary /> },
   // Classic Chat (unchanged)
   { path: "/chat", element: null, useWrapper: true },
   { path: "/chat/:agentId", element: null, useWrapper: true },

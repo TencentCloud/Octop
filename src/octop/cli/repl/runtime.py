@@ -12,6 +12,7 @@ from octop.cli.repl.turn import ChatTurnResult
 from octop.infra.gateway.cli import CLI_CHANNEL_ID
 from octop.infra.gateway.cli.turn import build_cli_inbound, prepare_cli_turn
 from octop.infra.server import OctopServer
+from octop.infra.utils.locale import locale_from_user_row
 
 
 def resolve_embedded_user_id(
@@ -74,7 +75,9 @@ class CliChatSession:
             raise RuntimeError("gateway not ready")
 
         user_row = (
-            self._server.services.user_repo.get(self._user_id) if self._server.services else None
+            await asyncio.to_thread(self._server.services.user_repo.get, self._user_id)
+            if self._server.services
+            else None
         )
         user_is_admin = bool(user_row and user_row.role == "admin")
 
@@ -96,6 +99,7 @@ class CliChatSession:
             conversation_mode=conversation_mode,
             user_is_admin=user_is_admin,
         )
+        inbound.metadata["locale"] = locale_from_user_row(user_row)
 
         self._done.clear()
         self._on_chunk = on_chunk
