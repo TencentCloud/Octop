@@ -283,7 +283,10 @@ export default function DocumentPreviewCore({
       <div className={VIEWER_EMPTY_CLASS}>
         <p className="text-muted-foreground mt-0 mx-0 mb-3 text-center">
           {error === "missing"
-            ? t("workspace.fileMaybeDeleted", "文件可能已被删除")
+            ? t(
+                "workspace.fileMaybeDeleted",
+                "未找到该文件（可能未生成或已被删除）",
+              )
             : t("workspace.mediaLoadFailed", "无法加载预览")}
         </p>
         <Button type="default" onClick={handleRetry}>

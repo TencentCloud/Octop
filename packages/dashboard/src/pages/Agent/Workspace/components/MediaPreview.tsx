@@ -130,7 +130,10 @@ function WorkspaceImage({
   if (src === "missing") {
     return (
       <MediaFallback
-        label={t("workspace.fileMaybeDeleted", "文件可能已被删除")}
+        label={t(
+          "workspace.fileMaybeDeleted",
+          "未找到该文件（可能未生成或已被删除）",
+        )}
       />
     );
   }
@@ -192,7 +195,10 @@ function WorkspaceVideo({
   if (src === "missing") {
     return (
       <MediaFallback
-        label={t("workspace.fileMaybeDeleted", "文件可能已被删除")}
+        label={t(
+          "workspace.fileMaybeDeleted",
+          "未找到该文件（可能未生成或已被删除）",
+        )}
       />
     );
   }
@@ -256,7 +262,10 @@ function WorkspaceAudio({
   if (src === "missing") {
     return (
       <MediaFallback
-        label={t("workspace.fileMaybeDeleted", "文件可能已被删除")}
+        label={t(
+          "workspace.fileMaybeDeleted",
+          "未找到该文件（可能未生成或已被删除）",
+        )}
       />
     );
   }

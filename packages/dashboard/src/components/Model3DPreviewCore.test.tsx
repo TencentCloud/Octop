@@ -145,7 +145,9 @@ describe("Model3DPreviewCore", () => {
       />,
     );
 
-    expect(await screen.findByText("文件可能已被删除")).toBeInTheDocument();
+    expect(
+      await screen.findByText("未找到该文件（可能未生成或已被删除）"),
+    ).toBeInTheDocument();
   });
 
   it("recovers from error when retrying or switching fetchBlob prop", async () => {
