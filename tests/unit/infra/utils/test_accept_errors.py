@@ -74,3 +74,47 @@ async def test_window_flushes_while_the_server_keeps_running(monkeypatch, caplog
         assert "2 additional" in caplog.records[-1].getMessage()
         loop.call_exception_handler(context)
         assert len(caplog.records) == 3
+
+
+@pytest.mark.asyncio
+async def test_ws_close_future_noise_coalesced_at_debug(caplog):
+    from websockets.exceptions import ConnectionClosedError, ConnectionClosedOK
+
+    loop = asyncio.get_running_loop()
+    previous = loop.get_exception_handler()
+    seen = []
+
+    def handler(_loop, context):
+        seen.append(context)
+
+    loop.set_exception_handler(handler)
+    try:
+        with caplog.at_level(logging.DEBUG), coalesce_accept_errors(loop):
+            loop.call_exception_handler(
+                {
+                    "message": "Future exception was never retrieved",
+                    "exception": ConnectionClosedError(None, None),
+                }
+            )
+            loop.call_exception_handler(
+                {
+                    "message": "Future exception was never retrieved",
+                    "exception": ConnectionClosedOK(None, None),
+                }
+            )
+            loop.call_exception_handler(
+                {
+                    "message": "Future exception was never retrieved",
+                    "exception": RuntimeError("real bug"),
+                }
+            )
+        assert len(seen) == 1
+        assert isinstance(seen[0]["exception"], RuntimeError)
+        assert any(
+            record.levelno == logging.DEBUG
+            and "Suppressed 2 unretrieved WebSocket close future exception(s)"
+            in record.getMessage()
+            for record in caplog.records
+        )
+    finally:
+        loop.set_exception_handler(previous)

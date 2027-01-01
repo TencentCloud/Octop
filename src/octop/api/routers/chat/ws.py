@@ -347,6 +347,12 @@ async def dashboard_chat_ws(
         # Disconnect must not cancel an in-flight turn — clients may reconnect and
         # subscribe to continue receiving subsequent chunks (weak stream resume).
         hub.unregister(connection_id)
+        logger.debug(
+            "dashboard chat ws closed: agent=%s user=%s conn=%s",
+            agent_id,
+            user.id,
+            connection_id,
+        )
         if websocket.application_state == WebSocketState.CONNECTED:
             with contextlib.suppress(Exception):
                 await websocket.close()
@@ -627,6 +633,7 @@ async def _bridge_chat_ws(
         for task in pending:
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await task
+        logger.debug("bridge chat ws closed: agent=%s user=%s", ref, user.id)
         if websocket.application_state == WebSocketState.CONNECTED:
             with contextlib.suppress(Exception):
                 await websocket.close()
