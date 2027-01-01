@@ -48,3 +48,25 @@ def test_tool_execution_may_pause() -> None:
         )
         is False
     )
+
+
+def test_harness_policy_covers_write_env_file_for_defaults_and_write_file() -> None:
+    repo = MagicMock()
+    repo.get.return_value = None
+    store = SecuritySettingsStore(settings_repo=repo)
+    default_policy = store.harness_policy()
+    assert isinstance(default_policy.hitl.tools, list)
+    assert "write_file" in default_policy.hitl.tools
+    assert "write_env_file" in default_policy.hitl.tools
+
+    repo.get.return_value = '{"hitl": {"enabled": true, "tools": ["execute", "write_file"]}}'
+    saved_policy = store.harness_policy()
+    assert saved_policy.hitl.tools == ["execute", "write_file", "write_env_file"]
+
+    repo.get.return_value = '{"hitl": {"enabled": true, "tools": ["write_file", "write_env_file"]}}'
+    dedup_policy = store.harness_policy()
+    assert dedup_policy.hitl.tools == ["write_file", "write_env_file"]
+
+    repo.get.return_value = '{"hitl": {"enabled": true, "tools": ["execute"]}}'
+    custom_policy = store.harness_policy()
+    assert custom_policy.hitl.tools == ["execute"]
