@@ -535,6 +535,63 @@ def _is_missing_backend_spec(spec: Any) -> bool:
     return isinstance(spec, str) and not spec.strip()
 
 
+def _canonical_json_value(value: Any) -> Any:
+    if isinstance(value, Mapping):
+        return {str(k): _canonical_json_value(v) for k, v in sorted(value.items())}
+    if isinstance(value, list):
+        return [_canonical_json_value(v) for v in value]
+    return value
+
+
+def canonical_backend_spec(raw: Any) -> dict[str, Any]:
+    """Normalize a backend spec for key-order-insensitive semantic comparison.
+
+    ``None``, ``""``, and ``{}`` resolve to ``{"type": "local_shell"}``.
+    Alias ``shell`` normalizes to ``local_shell``.
+    """
+    if _is_missing_backend_spec(raw):
+        return {"type": FALLBACK_BACKEND_TYPE}
+    if isinstance(raw, str):
+        text = raw.strip()
+        if text.startswith("named:"):
+            return {"type": "named", "name": text.split(":", 1)[1].strip()}
+        return {"type": _canonical_policy_type(text.lower())}
+    if isinstance(raw, Mapping):
+        normalized: dict[str, Any] = {}
+        for key, value in sorted(raw.items()):
+            key_str = str(key)
+            if key_str == "type" and isinstance(value, str):
+                normalized["type"] = _canonical_policy_type(value.strip().lower())
+            elif key_str == "default" and str(raw.get("type") or "").strip().lower() == "composite":
+                normalized["default"] = canonical_backend_spec(value)
+            elif (
+                key_str == "routes"
+                and isinstance(value, Mapping)
+                and str(raw.get("type") or "").strip().lower() == "composite"
+            ):
+                normalized["routes"] = {
+                    str(rk): canonical_backend_spec(rv) for rk, rv in sorted(value.items())
+                }
+            else:
+                normalized[key_str] = _canonical_json_value(value)
+        if not str(normalized.get("type") or "").strip():
+            normalized["type"] = FALLBACK_BACKEND_TYPE
+        return normalized
+    return {"type": str(raw)}
+
+
+def backends_semantically_equal(left: Any, right: Any) -> bool:
+    """True when two backend specs represent the same effective configuration."""
+    return canonical_backend_spec(left) == canonical_backend_spec(right)
+
+
+def is_implicit_local_shell_clear(requested: Any, stored: Any) -> bool:
+    """True when clearing *requested* would silently fall back from a restricted backend."""
+    if not _is_missing_backend_spec(requested) or _is_missing_backend_spec(stored):
+        return False
+    return canonical_backend_spec(stored).get("type") != FALLBACK_BACKEND_TYPE
+
+
 def raise_if_backend_types_disallowed(
     policy_repo: Any,
     user_id: int,

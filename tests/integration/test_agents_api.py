@@ -281,3 +281,110 @@ async def test_regular_user_can_list_storage_backends(env):
     r = await c.get("/api/storage-backends", headers=auth)
     assert r.status_code == 200
     assert isinstance(r.json(), list)
+
+
+async def test_agent_token_cannot_mutate_or_escalate_backend(env, tmp_path):
+    """Issue #3720: agent tokens must never modify or escalate config.backend."""
+    from octop.infra.auth.agent_access import mint_agent_token
+
+    c, srv, admin_auth = env
+    admin = srv.services.user_repo.get_by_username("admin")
+    assert admin is not None
+    jail = tmp_path / "jail"
+    jail.mkdir()
+    backend_cfg = {"type": "filesystem", "root_dir": str(jail), "virtual_mode": True}
+
+    created = await c.post(
+        "/api/agents",
+        headers=admin_auth,
+        json={"name": "jailed-agent", "config": {"backend": backend_cfg}},
+    )
+    assert created.status_code == 201, created.text
+    agent_id = created.json()["agent_id"]
+
+    agent_tok = mint_agent_token(srv.services.repos, user_id=admin.id, agent_id=agent_id)
+    agent_auth = {"Authorization": f"Bearer {agent_tok}"}
+
+    # Escalating or clearing backend is rejected even for an admin's agent token.
+    for bad_backend in (
+        {"type": "local_shell", "root_dir": str(jail), "virtual_mode": True},
+        None,
+        {},
+        "",
+    ):
+        res = await c.patch(
+            f"/api/agents/{agent_id}",
+            headers=agent_auth,
+            json={"config": {"backend": bad_backend}},
+        )
+        assert res.status_code == 403, f"expected 403 for {bad_backend!r}: {res.text}"
+
+    # Semantically equal backend (different key order) and unrelated updates stay allowed.
+    reordered = {"virtual_mode": True, "root_dir": str(jail), "type": "filesystem"}
+    same_res = await c.patch(
+        f"/api/agents/{agent_id}",
+        headers=agent_auth,
+        json={"config": {"backend": reordered}},
+    )
+    assert same_res.status_code == 200, same_res.text
+
+    rename_res = await c.patch(
+        f"/api/agents/{agent_id}",
+        headers=agent_auth,
+        json={"name": "jailed-renamed"},
+    )
+    assert rename_res.status_code == 200, rename_res.text
+    assert rename_res.json()["config"]["backend"]["type"] == "filesystem"
+
+    # A jailed agent token cannot spawn a default local_shell agent via POST /api/agents.
+    spawn_res = await c.post(
+        "/api/agents",
+        headers=agent_auth,
+        json={"name": "escaped-child"},
+    )
+    assert spawn_res.status_code == 403, spawn_res.text
+
+    # Audit log records the blocked attempts.
+    audits = srv.services.audit_repo.query(action="agent.backend_mutation_blocked")
+    assert any(a.target == agent_id for a in audits)
+
+    # Human admin can still update backend normally.
+    admin_res = await c.patch(
+        f"/api/agents/{agent_id}",
+        headers=admin_auth,
+        json={"config": {"backend": {"type": "local_shell", "root_dir": str(jail)}}},
+    )
+    assert admin_res.status_code == 200, admin_res.text
+
+
+async def test_non_admin_cannot_clear_restricted_backend_to_local_shell(env, tmp_path):
+    """Non-admins cannot clear a jailed backend to local_shell even without allow-list policy."""
+    from octop.infra.users.identity import Role
+    from tests.support.auth import TEST_PASSWORD, auth_header
+
+    c, srv, _admin_auth = env
+    await srv.user_manager.create(username="bob", password=TEST_PASSWORD, role=Role.USER)
+    bob_auth = await auth_header(c, username="bob", password=TEST_PASSWORD)
+    jail = tmp_path / "bob-jail"
+    jail.mkdir()
+
+    created = await c.post(
+        "/api/agents",
+        headers=bob_auth,
+        json={
+            "name": "bob-jailed",
+            "config": {
+                "backend": {"type": "filesystem", "root_dir": str(jail), "virtual_mode": True}
+            },
+        },
+    )
+    assert created.status_code == 201, created.text
+    agent_id = created.json()["agent_id"]
+
+    for cleared in (None, {}, ""):
+        res = await c.patch(
+            f"/api/agents/{agent_id}",
+            headers=bob_auth,
+            json={"config": {"backend": cleared}},
+        )
+        assert res.status_code == 403, f"expected 403 for {cleared!r}: {res.text}"

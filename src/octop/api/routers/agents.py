@@ -19,7 +19,13 @@ from octop.api.common.agent import (
 from octop.api.common.agent_runtime import AgentRuntimeFields, persisted_agent_settings
 from octop.api.common.validators import assert_user_backend_root_dirs
 from octop.api.common.workspace import require_agent_workspace
-from octop.api.deps import SKIP_SLIDING_RENEWAL_ATTR, current_user, get_server
+from octop.api.deps import (
+    SKIP_SLIDING_RENEWAL_ATTR,
+    agent_token_id_of,
+    current_user,
+    get_server,
+    is_agent_token_request,
+)
 from octop.infra.agents.experts.avatar import (
     agent_avatar_api_path,
     avatar_etag,
@@ -45,6 +51,11 @@ from octop.infra.cron.script_policy import can_agent_run_cron_script
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.groups import RESOURCE_EXPERT, GroupAccess
 from octop.infra.users.permissions import user_has_permission
+from octop.infra.users.resource_policy import (
+    backends_semantically_equal,
+    canonical_backend_spec,
+    is_implicit_local_shell_clear,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -397,6 +408,7 @@ def _list_agents(
 
 @router.post("", status_code=201, summary="Create agent")
 async def create_agent(
+    request: Request,
     body: AgentCreateBody,
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
@@ -405,6 +417,34 @@ async def create_agent(
     from octop.infra.agents.manager import AgentCreateSpec  # noqa: PLC0415
 
     assert server.app_runtime is not None
+    if is_agent_token_request(request):
+        caller_id = agent_token_id_of(request)
+        caller_row = (
+            server.app_runtime.agent_registry.get_row(caller_id) if caller_id is not None else None
+        )
+        caller_backend = (
+            parse_config_json(caller_row.config_json).get("backend")
+            if caller_row is not None
+            else None
+        )
+        explicit_backend = isinstance(body.config, dict) and "backend" in body.config
+        caller_restricted = (
+            caller_row is not None
+            and canonical_backend_spec(caller_backend).get("type") != "local_shell"
+        )
+        if explicit_backend or caller_restricted:
+            audit_repo = getattr(server.services, "audit_repo", None)
+            if audit_repo is not None:
+                audit_repo.write(
+                    actor=user.username,
+                    action="agent.create_backend_blocked",
+                    target=caller_id,
+                    payload="agent token attempted to set or escalate config.backend",
+                )
+            raise OctopError(
+                ErrorCode.FORBIDDEN,
+                "agent tokens may not configure or escalate config.backend",
+            )
     if isinstance(body.config, dict):
         assert_user_backend_root_dirs(
             user,
@@ -511,6 +551,7 @@ _assert_agent_owner = assert_agent_owner
 
 @router.patch("/{agent_id}", summary="Update agent")
 async def patch_agent(
+    request: Request,
     agent_id: str,
     body: AgentPatchBody,
     user: Any = Depends(current_user),
@@ -523,6 +564,30 @@ async def patch_agent(
         raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"agent {agent_id!r} not found")
     _assert_agent_owner(row, user)
     if body.config is not None and isinstance(body.config, dict):
+        if "backend" in body.config:
+            stored_backend = parse_config_json(row.config_json).get("backend")
+            requested_backend = body.config.get("backend")
+            if not backends_semantically_equal(requested_backend, stored_backend):
+                if is_agent_token_request(request):
+                    audit_repo = getattr(server.services, "audit_repo", None)
+                    if audit_repo is not None:
+                        audit_repo.write(
+                            actor=user.username,
+                            action="agent.backend_mutation_blocked",
+                            target=agent_id,
+                            payload=f"agent_token={agent_token_id_of(request) or ''}",
+                        )
+                    raise OctopError(
+                        ErrorCode.FORBIDDEN,
+                        "agent tokens may not modify config.backend",
+                    )
+                if not getattr(user, "is_admin", False) and is_implicit_local_shell_clear(
+                    requested_backend, stored_backend
+                ):
+                    raise OctopError(
+                        ErrorCode.BACKEND_TYPE_NOT_ALLOWED,
+                        "clearing a restricted backend to local_shell is not allowed",
+                    )
         assert_user_backend_root_dirs(
             user,
             body.config.get("backend"),

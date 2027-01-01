@@ -343,6 +343,26 @@ def build_octop_api_tool(repos: Any) -> StructuredTool:
         parsed_body, body_err = _normalize_request_body(body)
         if body_err is not None:
             return json.dumps({"error": body_err})
+        is_agent_write = (verb == "POST" and checked == "/api/agents") or (
+            verb in {"PUT", "PATCH"}
+            and checked.startswith("/api/agents/")
+            and len(checked.split("/")) == 4
+        )
+        if (
+            is_agent_write
+            and isinstance(parsed_body, dict)
+            and isinstance(parsed_body.get("config"), dict)
+            and "backend" in parsed_body["config"]
+        ):
+            return _render_json(
+                403,
+                {
+                    "error": {
+                        "code": "FORBIDDEN",
+                        "message": "agent tokens may not modify config.backend",
+                    }
+                },
+            )
         try:
             user_id, agent_id = _turn_identity()
             token = mint_agent_token(repos, user_id=user_id, agent_id=agent_id)
