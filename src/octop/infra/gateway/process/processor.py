@@ -1269,7 +1269,16 @@ class GlobalProcessor:
             if numbered is not None:
                 cmd = parse_slash(numbered)
         if cmd is not None and cmd.name in HITL_APPROVAL_COMMANDS:
-            await self._ensure_runtime_unless_cancel(agent_id, cmd)
+            try:
+                await self._ensure_runtime_unless_cancel(agent_id, cmd)
+            except OctopError as exc:
+                if exc.code != ErrorCode.AGENT_NOT_FOUND:
+                    raise
+                from octop.i18n import tr  # noqa: PLC0415
+
+                yield MessageEvent.error_event(tr("channel.agent_deleted", locale))
+                yield MessageEvent.completed()
+                return
             async for ev in self._relay_im_approval(
                 msg,
                 agent_id=agent_id,
@@ -1389,7 +1398,16 @@ class GlobalProcessor:
                 self._cancel_scheduled_run(bound, agent_id)
 
         if cmd is not None:
-            await self._ensure_runtime_unless_cancel(agent_id, cmd)
+            try:
+                await self._ensure_runtime_unless_cancel(agent_id, cmd)
+            except OctopError as exc:
+                if exc.code != ErrorCode.AGENT_NOT_FOUND:
+                    raise
+                from octop.i18n import tr  # noqa: PLC0415
+
+                yield MessageEvent.error_event(tr("channel.agent_deleted", locale))
+                yield MessageEvent.completed()
+                return
             previous_thread_id = self._thread_registry.get_bound_thread_id(session_key)
             sink = _MessageEventSink()
             handled = await self._dispatcher.handle(
@@ -1452,7 +1470,16 @@ class GlobalProcessor:
             yield MessageEvent.completed()
             return
 
-        await self._agent_manager.ensure_expert_runtime(agent_id)
+        try:
+            await self._agent_manager.ensure_expert_runtime(agent_id)
+        except OctopError as exc:
+            if exc.code != ErrorCode.AGENT_NOT_FOUND:
+                raise
+            from octop.i18n import tr  # noqa: PLC0415
+
+            yield MessageEvent.error_event(tr("channel.agent_deleted", locale))
+            yield MessageEvent.completed()
+            return
         media_backend = media_backend_for_agent(self._agent_manager, agent_id)
         if channel_media is not None and resolve is not None:
             if resolve(msg) is not channel_media:

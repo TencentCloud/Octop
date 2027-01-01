@@ -873,6 +873,7 @@
     "docker-management": "Docker 管理"
   },
   "channel": {
+    "agent_deleted": "该专家不存在或已被删除，请重新绑定有效专家后再试。",
     "tool_hint_start": "🔧 正在调用工具：{tool_name}",
     "tool_hint_end": "✅ {tool_name} 已完成",
     "delivery_unbound": "该通道已解绑，无法向这个私聊投递。",
