@@ -158,9 +158,11 @@ async def test_push_text_formats_thinking_when_enabled(gateway: Gateway) -> None
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("fail_image", [False, True])
+@pytest.mark.parametrize(
+    "channel,fail_image", [("telegram", False), ("telegram", True), ("custom", False)]
+)
 async def test_proactive_chart_keeps_summary_without_link_or_retry(
-    gateway: Gateway, fail_image: bool
+    gateway: Gateway, channel: str, fail_image: bool
 ) -> None:
     manager = gateway._channel_manager
     manager.push_content = AsyncMock(
@@ -172,10 +174,13 @@ async def test_proactive_chart_keeps_summary_without_link_or_retry(
         '"catalogId":"urn:octop:ui:1","components":[{"id":"root","component":"Chart",'
         '"kind":"bar","x":"day","y":"count","rows":[{"day":"Mon","count":5}]}]}}\n```'
     )
-    await gateway.push_text("telegram", "ch-1", subject, report)
+    await gateway.push_text(channel, "ch-1", subject, report)
     manager.push_text.assert_awaited_once()
     text = manager.push_text.await_args.args[2]
     assert "Weekly counts" in text and "createSurface" not in text and "/session/" not in text
+    if channel == "custom":
+        manager.push_content.assert_not_awaited()
+        return
     manager.push_content.assert_awaited_once()
     assert manager.push_content.await_args.args[2][0].mime_type == "image/png"
 

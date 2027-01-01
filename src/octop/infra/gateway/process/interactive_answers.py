@@ -5,10 +5,12 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import AsyncIterator, Callable
-from typing import Any
+from dataclasses import dataclass
+from typing import Any, Literal
 
 from octop.i18n import tr
 from octop.infra.gateway.process.interactive_views import MAX_SOURCE, Chart, View, read_view
+from octop.infra.utils.llm_text import strip_thinking
 from octop.infra.utils.locale import Locale
 from octop.infra.utils.stream_close import close_event_stream
 
@@ -20,6 +22,28 @@ _TAG = re.compile(
 )
 _ATTRIBUTE = re.compile(r"""([\w:-]+)\s*=\s*("[^"]*"|'[^']*')""")
 _END_TAG = "</octop-artifact>"
+_THINK_TAG = re.compile(r"<(/?)think(?:ing)?>", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class ViewDelivery:
+    """Text works everywhere. Images and private links require separate opt-ins."""
+
+    chart: bool = False
+    link: Literal["none", "text", "button"] = "none"
+
+
+_TEXT_ONLY = ViewDelivery()
+_DELIVERY = {
+    "feishu": ViewDelivery(chart=True, link="button"),
+    "telegram": ViewDelivery(chart=True, link="button"),
+    "qq": ViewDelivery(chart=True, link="text"),
+    "weixin": ViewDelivery(chart=True, link="text"),
+}
+
+
+def view_delivery(channel_type: str) -> ViewDelivery:
+    return _DELIVERY.get(channel_type, _TEXT_ONLY)
 
 
 class ChannelAnswer:
@@ -54,6 +78,31 @@ class ChannelAnswer:
         self._marker = ""
         self._hidden = False
         self._notified = False
+        self._in_thought = False
+        self._tag_prefix = ""
+        self._lost_view = False
+
+    def _observe_prose(self, text: str) -> None:
+        # The IM text cleaner drops everything before an unmatched closing tag.
+        # Keep non-text events in sync, even when the tag spans several tokens.
+        if self._on_view or ("<" not in text and not self._tag_prefix):
+            return
+        text = self._tag_prefix + text
+        start = text.rfind("<")
+        self._tag_prefix = (
+            text[start:]
+            if start >= 0 and len(text) - start < len("</thinking>") and ">" not in text[start:]
+            else ""
+        )
+        for marker in _THINK_TAG.finditer(text):
+            if marker[1] and not self._in_thought and self._notified:
+                self._lost_view = True
+                self._notified = False
+                self.pending_link = ""
+                self.chart = None
+                if self._surfaces is not None:
+                    self._surfaces.clear()
+            self._in_thought = not marker[1]
 
     def feed(self, text: str) -> str:
         # Stream prose immediately. A potential delimiter must survive arbitrary
@@ -74,7 +123,9 @@ class ChannelAnswer:
             ):
                 if part.strip():
                     self._prose = True
-                out.append(part + ("\n" if complete else ""))
+                prose = part + ("\n" if complete else "")
+                self._observe_prose(prose)
+                out.append(prose)
                 self._plain = not complete
             else:
                 self._pending.append(part)
@@ -87,6 +138,10 @@ class ChannelAnswer:
         tail = self._line("") if self._pending else ""
         if self._hidden:
             tail += self._fallback("")
+        if self._lost_view and not self._notified:
+            tail += "\n\n" + tr("channel.view_unavailable", self._locale)
+        self._lost_view = self._in_thought = False
+        self._tag_prefix = ""
         self._body.clear()
         self._plain = self._hidden = False
         self._prose = False
@@ -94,7 +149,7 @@ class ChannelAnswer:
         return tail
 
     def _notice(self, summary: str, newline: str) -> str:
-        if self._notified or self._on_view:
+        if self._notified or self._on_view or self._in_thought:
             return ""
         self._notified = True
         hint = tr("channel.interactive_answer", self._locale)
@@ -121,7 +176,7 @@ class ChannelAnswer:
         self._marker = ""
         self._hidden = False
         view = None
-        if self._budget >= 0:
+        if self._budget >= 0 and not self._in_thought:
             view = read_view(
                 self._kind, self._title, "".join(self._body), self._locale, surfaces=self._surfaces
             )
@@ -139,7 +194,9 @@ class ChannelAnswer:
         if not end:
             return ""
         tail = after.lstrip() + newline if after.strip() else ""
-        return self._close("\n" if tail else newline) + tail
+        notice = self._close("\n" if tail else newline)
+        self._observe_prose(tail)
+        return notice + tail
 
     def _line(self, newline: str) -> str:
         line = "".join(self._pending)
@@ -182,6 +239,7 @@ class ChannelAnswer:
             return self._tag_body(line[tag.end() :], newline)
         else:
             self._prose |= bool(line.strip())
+            self._observe_prose(original)
             return original
 
         self._hidden = True
@@ -209,7 +267,7 @@ def restore_surfaces(repo: Any, thread_id: str, locale: Locale) -> dict[str, dic
             )
         if isinstance(content, str):
             answer = ChannelAnswer(locale, surfaces=surfaces)
-            answer.feed(content)
+            answer.feed(strip_thinking(content))
             answer.finish()
     return surfaces
 

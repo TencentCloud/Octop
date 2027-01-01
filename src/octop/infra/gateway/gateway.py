@@ -26,7 +26,7 @@ from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.cli import CLI_CHANNEL_ID, CliChannel, CliHub
 from octop.infra.gateway.history_backfill import HistoryBackfillQueue
 from octop.infra.gateway.media.staging import ChannelMedia, MediaStaging, StagingChannelManager
-from octop.infra.gateway.process.interactive_answers import ChannelAnswer
+from octop.infra.gateway.process.interactive_answers import ChannelAnswer, view_delivery
 from octop.infra.gateway.process.processor import GlobalProcessor
 from octop.infra.gateway.process.response_mode import (
     ChannelResponseMode,
@@ -955,7 +955,7 @@ class Gateway:
         if not cleaned:
             return
         await manager.push_text(channel_id, subject, cleaned)
-        if answer and answer.chart and channel_type in {"feishu", "telegram", "qq", "weixin"}:
+        if answer and answer.chart and view_delivery(channel_type).chart:
             from octop.infra.gateway.process.chart_preview import chart_preview
 
             try:

@@ -57,6 +57,7 @@ async def collapse_to_invoke_response(
     text_buffer = ""
     media_buffer: list[ContentPart] = []
     hitl_pending_id: str | None = None
+    private_link: MessageEvent | None = None
 
     try:
         async for event in events:
@@ -67,6 +68,10 @@ async def collapse_to_invoke_response(
                 continue
 
             if event.type == MessageEventType.MESSAGE:
+                # The gateway handles a private link as its own message, without content.
+                if "private_link" in event.metadata and not event.content:
+                    private_link = event
+                    continue
                 hitl_pending_id = event.metadata.get("octop_hitl_pending_id") or hitl_pending_id
                 for part in event.content:
                     if isinstance(part, TextContent):
@@ -87,6 +92,7 @@ async def collapse_to_invoke_response(
                 tool_key = str(meta.get("tool_key") or meta.get("tool_name") or "")
                 if tool_key != "ask_agent":
                     text_buffer = ""
+                    private_link = None
                 continue
 
             if event.type in (
@@ -118,6 +124,8 @@ async def collapse_to_invoke_response(
                             {"octop_hitl_pending_id": hitl_pending_id} if hitl_pending_id else {}
                         ),
                     )
+                if private_link is not None:
+                    yield private_link
                 yield event
                 return
 

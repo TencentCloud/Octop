@@ -21,7 +21,11 @@ from octop.infra.gateway.media.tool_media import (
     select_turn_tool_results,
 )
 from octop.infra.gateway.process.agent_resolve import harness_workspace_for_agent
-from octop.infra.gateway.process.interactive_answers import ChannelAnswer, restore_surfaces
+from octop.infra.gateway.process.interactive_answers import (
+    ChannelAnswer,
+    restore_surfaces,
+    view_delivery,
+)
 from octop.infra.gateway.process.interactive_views import conversation_link
 from octop.infra.gateway.process.usage_record import UsageTracker
 from octop.infra.gateway.threads import ThreadRegistry
@@ -151,18 +155,13 @@ async def _project_chunks(
     chunk_observer: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
 ) -> AsyncIterator[MessageEvent]:
     loc = normalize_locale(str(locale))
-    preview = hitl_ctx is not None and hitl_ctx.channel_type in {
-        "feishu",
-        "weixin",
-        "qq",
-        "telegram",
-    }
+    delivery = view_delivery(hitl_ctx.channel_type if hitl_ctx else "")
     link = ""
     history_repo = None
     surfaces: dict[str, dict[str, Any]] = {}
     prefix = ""
     if (
-        preview
+        delivery.link != "none"
         and hitl_ctx
         and hitl_ctx.user_id > 0
         and hitl_ctx.chat_type == ThreadRegistry.CHAT_TYPE_DM
@@ -181,9 +180,7 @@ async def _project_chunks(
             loc,
             link=link,
             surfaces=surfaces,
-            native_link=bool(
-                private_link and hitl_ctx and hitl_ctx.channel_type in {"feishu", "telegram"}
-            ),
+            native_link=bool(private_link and delivery.link == "button"),
         )
     )
     tool_state = _ToolProjectionState()
@@ -347,7 +344,7 @@ async def _project_chunks(
         yield MessageEvent.delta(tail)
     if answer and answer.pending_link and private_link:
         yield private_link(tr("channel.open_view", loc), answer.pending_link)
-    if preview and answer and answer.chart:
+    if delivery.chart and answer and answer.chart:
         from octop.infra.gateway.process.chart_preview import chart_preview
 
         try:

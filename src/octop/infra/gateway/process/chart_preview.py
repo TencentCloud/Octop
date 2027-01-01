@@ -7,6 +7,7 @@ import io
 import math
 import sys
 from functools import lru_cache
+from itertools import pairwise
 
 from octop_gateway.models import ImageContent
 from PIL import Image, ImageDraw, ImageFont
@@ -43,6 +44,16 @@ def _ticks(low: float, high: float) -> list[float]:
     if not all(math.isfinite(n) for n in ticks) or ticks[0] == ticks[-1]:
         return [low, high]
     return ticks
+
+
+def _x_ticks(widths: list[float], step: float) -> list[int]:
+    """Keep both endpoints and as many evenly spaced labels as will fit."""
+    last = len(widths) - 1
+    for intervals in range(min(last, 11), 0, -1):
+        indices = [round(last * j / intervals) for j in range(intervals + 1)]
+        if all((b - a) * step >= (widths[a] + widths[b]) / 2 + 16 for a, b in pairwise(indices)):
+            return indices
+    return [0]
 
 
 def chart_preview(chart: Chart) -> ImageContent:
@@ -85,15 +96,41 @@ def chart_preview(chart: Chart) -> ImageContent:
     if chart.kind == "bar":
         draw.line((160, y(0), 900, y(0)), fill="#94a3b8", width=2)
 
+    labels = []
+    widths = []
+    for i, (label, _) in enumerate(chart.points):
+        tick_font = font if label.isascii() else _cjk_font()
+        width = tick_font.getlength(label) if tick_font and label else 0
+        if not tick_font or not width or width > 132:
+            label, tick_font = str(i + 1), font
+            width = font.getlength(label)
+        labels.append((label, tick_font))
+        widths.append(width)
+    for i in _x_ticks(widths, step):
+        label, tick_font = labels[i]
+        x = min(888, round(160 + step * (i + 0.5)))
+        draw.text((x, 445), label, fill="#475569", font=tick_font, anchor="mm")
+
+    # A static preview has no hover. Keep short bar series readable in chat.
+    show_values = (
+        chart.kind == "bar"
+        and low >= 0
+        and len(chart.points) <= 10
+        and all(font.getlength(f"{v:,.6g}") + 16 <= step for v in values)
+    )
     previous = None
-    tick_indices = {round((len(chart.points) - 1) * j / 4) for j in range(5)}
-    for i, (label, value) in enumerate(chart.points):
+    for i, (_, value) in enumerate(chart.points):
         x = round(160 + step * (i + 0.5))
-        if i in tick_indices:
-            tick_font = font if label.isascii() else _cjk_font()
-            if not tick_font or not label or tick_font.getlength(label) > 132:
-                label, tick_font = str(i + 1), font
-            draw.text((min(888, x), 445), label, fill="#475569", font=tick_font, anchor="mm")
+        if show_values and value is not None:
+            draw.text(
+                (x, y(value) - 17),
+                f"{value:,.6g}",
+                fill="#0f172a",
+                font=font,
+                anchor="mm",
+                stroke_width=3,
+                stroke_fill="#ffffff",
+            )
         if value is None or (chart.kind == "bar" and value == 0):
             previous = None
             continue

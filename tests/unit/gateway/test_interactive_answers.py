@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import io
 import json
+from itertools import pairwise
 from unittest.mock import MagicMock
 
 import pytest
@@ -13,7 +14,7 @@ from PIL import Image
 
 from octop.i18n import tr
 from octop.infra.gateway.hitl.coordinator import HitlStreamContext
-from octop.infra.gateway.process.chart_preview import _ticks
+from octop.infra.gateway.process.chart_preview import _ticks, _x_ticks
 from octop.infra.gateway.process.interactive_answers import ChannelAnswer
 from octop.infra.gateway.process.interactive_views import MAX_SOURCE, conversation_link, read_view
 from octop.infra.gateway.process.stream_project import (
@@ -21,6 +22,7 @@ from octop.infra.gateway.process.stream_project import (
     project_resume_stream,
     project_stream,
 )
+from octop.infra.utils.llm_text import strip_thinking
 
 
 @pytest.mark.parametrize(
@@ -80,7 +82,7 @@ def test_incomplete_view_never_flushes_source() -> None:
 
 
 @pytest.mark.parametrize("resume", [False, True])
-@pytest.mark.parametrize("channel", ["telegram", "cli", "mcp", "dashboard"])
+@pytest.mark.parametrize("channel", ["telegram", "cli", "mcp", "dashboard", "custom"])
 async def test_projected_view_preserves_history(channel: str, resume: bool) -> None:
     manager = MagicMock()
     history = MagicMock()
@@ -185,6 +187,37 @@ def _report() -> str:
     return "```a2ui\n" + json.dumps(create) + "\n" + json.dumps(update) + "\n```"
 
 
+@pytest.mark.parametrize("width", [1, 13, 4096])
+@pytest.mark.parametrize("native", [False, True])
+def test_orphan_marker_removes_private_preview_and_explains_missing_view(
+    width: int, native: bool
+) -> None:
+    answer = ChannelAnswer("zh", link="https://example.org/session/one", native_link=native)
+    source = "Private\n" + _report() + "\nDraft.</think>每天 40 杯。"
+    text = "".join(answer.feed(source[i : i + width]) for i in range(0, len(source), width))
+    assert strip_thinking(text + answer.finish()) == (
+        "每天 40 杯。\n\n" + tr("channel.view_unavailable", "zh")
+    )
+    assert not answer.chart and not answer.pending_link
+
+
+def test_hidden_chart_does_not_prevent_later_visible_view() -> None:
+    answer = ChannelAnswer("en", link="https://example.org/session/one", native_link=True)
+    text = answer.feed("<think>\n" + _report() + "\n</think>\nReport\n" + _report())
+    assert strip_thinking(text + answer.finish()) == "Report"
+    assert answer.chart and answer.pending_link == "https://example.org/session/one"
+
+
+def test_preview_keeps_weekday_labels_and_spaces_dense_ticks() -> None:
+    assert _x_ticks([64] * 7, 740 / 7) == list(range(7))
+    assert _x_ticks([32], 740) == [0]
+    for count in (7, 31, 500):
+        step = 740 / count
+        ticks = _x_ticks([130] * count, step)
+        assert ticks[0] == 0 and ticks[-1] == count - 1
+        assert all((b - a) * step >= 146 for a, b in pairwise(ticks))
+
+
 def test_chart_ticks_keep_observations_and_choose_simple_intervals() -> None:
     assert _ticks(19.6, 23.9) == [19, 20, 21, 22, 23, 24]
     assert _ticks(-4.5, 3.3) == [-6, -4, -2, 0, 2, 4]
@@ -234,7 +267,7 @@ def test_bare_artifact_title_never_leaks_markup() -> None:
     assert "A4 纸折叠" in result and "script" not in result and "example" not in result
 
 
-@pytest.mark.parametrize("channel", ["feishu", "qq", "weixin", "telegram"])
+@pytest.mark.parametrize("channel", ["feishu", "qq", "weixin", "telegram", "custom"])
 @pytest.mark.parametrize("chat_type", ["dm", "group"])
 async def test_report_projection_for_im(channel: str, chat_type: str) -> None:
     source = _report()
@@ -258,17 +291,70 @@ async def test_report_projection_for_im(channel: str, chat_type: str) -> None:
     text = "".join(p.text for p in parts if isinstance(p, TextContent))
     assert "周报\n订单  34" in text and "周一 12 → 周三 22" in text
     assert "PRIVATE" not in text and "createSurface" not in text
-    if chat_type == "dm":
+    if chat_type == "dm" and channel != "custom":
         url = "https://chat.example.org/session/thr_123"
         assert text.count(url) + links.count(url) == 1
     else:
         assert not links and "https://" not in text and "thr_123" not in text
     images = [part for part in parts if isinstance(part, ImageContent)]
+    assert "".join(c.args[0]["content"] for c in history.observe.call_args_list) == source
+    if channel == "custom":
+        assert not images and text.count(tr("channel.interactive_answer", "zh")) == 1
+        return
     assert len(images) == 1 and images[0].alt_text == "订单"
     with Image.open(io.BytesIO(base64.b64decode(images[0].data))) as image:
         assert image.format == "PNG" and image.size == (960, 480)
         image.verify()
-    assert "".join(c.args[0]["content"] for c in history.observe.call_args_list) == source
+
+
+def test_form_summary_shows_only_visible_literal_field_names() -> None:
+    create = {
+        "surfaceId": "signup",
+        "catalogId": "urn:octop:ui:1",
+        "dataModel": {"email": "PRIVATE", "show": False},
+        "components": [
+            {"id": "root", "component": "Column", "children": ["email", "name", "extra"]},
+            {
+                "id": "email",
+                "component": "TextField",
+                "label": "邮箱",
+                "value": {"@path": "/email"},
+            },
+            {"id": "name", "component": "TextField", "label": {"@path": "/email"}},
+            {
+                "id": "extra",
+                "component": "CheckBox",
+                "label": "隐藏选项",
+                "visibleWhen": {"value": {"@path": "/show"}, "equals": True},
+            },
+        ],
+    }
+    source = json.dumps({"version": "1.0", "createSurface": create})
+    answer = ChannelAnswer("zh")
+    text = answer.feed("```a2ui\n" + source + "\n```") + answer.finish()
+    assert text.strip() == (
+        tr("channel.view_fields", "zh", labels="邮箱")
+        + "\n"
+        + tr("channel.interactive_answer", "zh")
+    )
+
+
+def test_board_summary_keeps_counts_without_row_details() -> None:
+    create = {
+        "surfaceId": "board",
+        "catalogId": "urn:octop:ui:1",
+        "dataModel": {
+            "tasks": [
+                {"label": "A", "status": "Open", "detail": "PRIVATE"},
+                {"label": "B", "status": "Done"},
+                {"label": "C", "status": "Open"},
+            ]
+        },
+        "components": [{"id": "root", "component": "Kanban", "rows": {"@path": "/tasks"}}],
+    }
+    source = json.dumps({"version": "1.0", "createSurface": create})
+    view = read_view("a2ui", "", source, "en")
+    assert view and view.summary == tr("channel.view_items", "en", count=3) + " · Open 2 · Done 1"
 
 
 @pytest.mark.parametrize(

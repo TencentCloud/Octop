@@ -55,6 +55,20 @@ async def test_invoke_discards_progress_before_tool_and_emits_final_once() -> No
 
 
 @pytest.mark.asyncio
+async def test_invoke_delivers_the_private_button_separately_after_the_summary() -> None:
+    link = MessageEvent(metadata={"private_link": {"label": "View", "url": "https://example.org"}})
+    events = _events(MessageEvent.delta("Report"), link, MessageEvent.completed())
+    result = [event async for event in collapse_to_invoke_response(events)]
+    assert result[0].content == [TextContent(text="Report")]
+    assert result[1] is link and result[2].type == MessageEventType.COMPLETED
+
+    events = _events(link, MessageEvent.tool_start("read_file"), MessageEvent.completed())
+    assert [event.type async for event in collapse_to_invoke_response(events)] == [
+        MessageEventType.COMPLETED
+    ]
+
+
+@pytest.mark.asyncio
 async def test_invoke_strips_orphan_thinking_prefix_from_final_text() -> None:
     source = _events(
         MessageEvent.delta("Let me inspect another source. "),

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import math
 import re
+from collections import Counter
 from copy import deepcopy
 from dataclasses import dataclass
 from typing import Any
@@ -165,6 +166,7 @@ def _preview(
 ) -> tuple[str, Chart | None]:
     # Never dump the model, input values, event context or unreachable components.
     lines: list[str] = []
+    fields: list[str] = []
     chart = None
     pending = ["root"]
     seen: set[str] = set()
@@ -213,10 +215,46 @@ def _preview(
             value = _label(lookup_value(model, node.get("value")))
             if label and value:
                 lines.append(f"{label}  {value}")
+        elif kind in (
+            "TextField",
+            "ChoicePicker",
+            "MultiSelect",
+            "DateTimeInput",
+            "CheckBox",
+            "Slider",
+        ):
+            # A bound label might itself contain a user's input. Only use literal names.
+            label = _label(node.get("label"))
+            if label and label not in fields and len(fields) < 4:
+                fields.append(label)
         elif kind == "Table" and len(lines) < 2:
             rows = lookup_value(model, node.get("rows"))
             if isinstance(rows, list) and len(rows) <= 500:
                 lines.append(tr("channel.view_rows", locale, count=len(rows)))
+        elif kind in (
+            "Calendar",
+            "Gantt",
+            "Kanban",
+            "Map",
+            "Graph",
+            "Tree",
+            "Repeater",
+            "Timeline",
+        ):
+            rows = lookup_value(model, node.get("items" if kind == "Timeline" else "rows"))
+            if isinstance(rows, list) and 1 <= len(rows) <= 100:
+                summary = tr("channel.view_items", locale, count=len(rows))
+                if kind == "Kanban":
+                    counts = Counter(
+                        _label(row.get("status")) for row in rows if isinstance(row, dict)
+                    )
+                    if (
+                        "" not in counts
+                        and 1 <= len(counts) <= 4
+                        and sum(counts.values()) == len(rows)
+                    ):
+                        summary += " · " + " · ".join(f"{key} {n}" for key, n in counts.items())
+                lines.append(summary)
         elif kind == "Chart" and chart is None:
             chart = _chart(node, model)
             if chart:
@@ -224,6 +262,8 @@ def _preview(
                 ends = [points[0], points[-1]] if len(points) > 1 else points
                 values = " → ".join(f"{x} {v:,.8g}".strip() for x, v in ends)
                 lines.append(f"{chart.label}  {values}")
+    if fields and not chart and len(lines) < 2:
+        lines.append(tr("channel.view_fields", locale, labels=" · ".join(fields)))
     return "\n".join(lines[:4]), chart
 
 

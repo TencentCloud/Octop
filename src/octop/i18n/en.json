@@ -876,8 +876,11 @@
   },
   "channel": {
     "interactive_answer": "Open this conversation in Octop on the web to see the interactive view.",
+    "view_unavailable": "This reply has no interactive view to open. You can ask the expert to generate it again.",
     "view_link": "Open the interactive view in Octop\n{url}",
     "view_rows": "Table with {count} rows",
+    "view_fields": "Form fields include {labels}",
+    "view_items": "Items in this view · {count}",
     "open_view": "Open interactive view in Octop",
     "tool_hint_start": "🔧 Calling tool: {tool_name}",
     "tool_hint_end": "✅ {tool_name} done",

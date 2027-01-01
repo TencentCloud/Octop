@@ -876,8 +876,11 @@
   },
   "channel": {
     "interactive_answer": "请在 Octop 网页端打开这个会话，查看完整交互内容。",
+    "view_unavailable": "这条回复没有可打开的交互视图。你可以请专家重新生成。",
     "view_link": "在 Octop 中查看完整交互内容\n{url}",
     "view_rows": "数据表共 {count} 行",
+    "view_fields": "可填写的内容包括 {labels}",
+    "view_items": "共 {count} 项",
     "open_view": "在 Octop 中打开交互视图",
     "tool_hint_start": "🔧 正在调用工具：{tool_name}",
     "tool_hint_end": "✅ {tool_name} 已完成",

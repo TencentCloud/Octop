@@ -19,7 +19,8 @@ Choose a view when the user would benefit from exploring data, changing an assum
 
 Decide what the reader should learn at first glance, which detail they might inspect and what should change when they interact. Do not print the plan. Use one focused view. Match the user's language, expertise and constraints.
 
-- A user comparing weekly results needs a key finding, a native chart and a linked table for exact values. Reuse the same rows. Do not add a form just to inspect data.
+- For ordinary line and bar charts, use the native A2UI Chart even when the user asks to click a point or date to see the exact value. Octop already supports point inspection and can send a static chart preview in messaging apps. Link a Table to the same rows when useful. Reserve HTML for custom interactions or an explicit HTML request.
+- Write the summary so it works without an image or button. When explaining controls, say what people can do in Octop on the web. Avoid directions like “click the chart below” or “tap the button above”. A text client may show only your summary.
 - A user collecting preferences needs labelled native fields and a reviewable action. Keep private account data out of the view.
 - A user exploring how ticket price affects break-even needs a standalone calculator. Show the initial result, then update it locally on each change. Guard zero demand and nonpositive margins. Show units, assumptions and a reset control.
 - A user asking how something moves or changes over time can benefit from a custom SVG diagram with a scrubber, clear annotations and pause or reset. Make the visual the main focus.
