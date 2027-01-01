@@ -22,6 +22,7 @@ import LoginPage from "./pages/Login";
 import OidcComplete from "./pages/Login/OidcComplete";
 import SetupPage from "./pages/Setup";
 import InvitePage from "./pages/Invite";
+import InviteLanding from "./pages/Experts/A2A/InviteLanding";
 import SharePage from "./pages/Share";
 import AuthGuard from "./components/AuthGuard";
 import LiveControlPage from "./components/LiveControl/LiveControlPage";
@@ -66,6 +67,7 @@ function ThemedApp() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/login/oidc/complete" element={<OidcComplete />} />
           <Route path="/setup" element={<SetupPage />} />
+          <Route path="/join-expert" element={<InviteLanding />} />
           <Route path="/invite" element={<InvitePage />} />
           <Route path="/share/:shareId" element={<SharePage />} />
           <Route

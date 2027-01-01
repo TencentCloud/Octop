@@ -35,6 +35,7 @@ COMMANDS: dict[str, tuple[str, str, str]] = {
     "backup": (".commands.backup", "backup", "Export and restore Octop backups."),
     "doctor": (".commands.doctor", "doctor", "Local health checks."),
     "bridge": (".commands.bridge", "bridge", "Manage remote Octop bridge peers."),
+    "a2a": (".commands.a2a", "a2a", "Serve an expert or contact a remote A2A agent."),
     "acp": (".commands.acp", "acp_cmd", "Run Octop agent as ACP server (stdio)."),
     "plugin": (".commands.plugin", "plugin", "Install and manage plugins."),
     "cloud": (".commands.cloud", "cloud", "Tencent Cloud credential bridge (tccli import)."),

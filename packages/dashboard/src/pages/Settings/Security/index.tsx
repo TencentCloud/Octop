@@ -1,3 +1,4 @@
+import { useNavigate } from "react-router-dom";
 import { useCallback, useEffect, useState } from "react";
 import { Button, Form, Input, Select, Switch, Typography } from "@octop/ui";
 import { message } from "@/utils/message";
@@ -105,6 +106,7 @@ function PolicyFooter({
 
 export default function SecuritySettingsPage() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const { user, allowedTabs, activeTab, forbidden, selectTab } =
     useGatedSearchTabs({
       tabs: TABS,
@@ -452,6 +454,18 @@ export default function SecuritySettingsPage() {
             title={t("security.tabAudit")}
             description={t("security.auditDesc")}
           />
+          {userCan(user, "experts") && (
+            <div className="mb-3 flex flex-wrap gap-2">
+              <Button onClick={() => navigate("/experts?tab=a2a&view=publish")}>
+                {t("a2a.manageAccess")}
+              </Button>
+              <Button
+                onClick={() => navigate("/experts?tab=a2a&view=activity")}
+              >
+                {t("a2a.activity")}
+              </Button>
+            </div>
+          )}
           <AuditLogPanel />
         </div>
       ) : null}

@@ -17,6 +17,7 @@ class ThreadRegistry:
     CHANNEL_DASHBOARD = "dashboard"
     CHANNEL_CLI = "cli"
     CHANNEL_MCP = "mcp"
+    CHANNEL_A2A = "a2a"
     CHAT_TYPE_DM = "dm"
     CHAT_TYPE_GROUP = "group"
 
@@ -27,6 +28,7 @@ class ThreadRegistry:
             cls.CHANNEL_DASHBOARD,
             cls.CHANNEL_CLI,
             cls.CHANNEL_MCP,
+            cls.CHANNEL_A2A,
         }
 
     @classmethod

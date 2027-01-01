@@ -39,6 +39,7 @@ const EMPTY_HINT_CLASS =
   "max-w-[320px] text-[13px] leading-[1.6] text-muted-foreground";
 
 interface ExpertMarketTabProps {
+  onBrowsePeers?: () => void;
   lang: "zh" | "en";
   installedExpertIds: Set<string>;
   onRequestCreate: (expert: MarketExpert) => void;
@@ -53,6 +54,7 @@ const SOURCE_REMOTE = "remote";
 const SOURCE_PUBLISHED = "published";
 
 export default function ExpertMarketTab({
+  onBrowsePeers,
   lang,
   installedExpertIds,
   onRequestCreate,
@@ -239,6 +241,18 @@ export default function ExpertMarketTab({
 
   return (
     <div className="flex h-full min-w-0 flex-col">
+      {onBrowsePeers && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+          <span>{t("a2a.catalogHint")}</span>
+          <button
+            className="cursor-pointer font-medium underline"
+            type="button"
+            onClick={onBrowsePeers}
+          >
+            {t("a2a.catalog")}
+          </button>
+        </div>
+      )}
       {!initialLoading && (
         <div className={cn(GRID_TOOLBAR_CLASS, "flex-nowrap items-center")}>
           <div

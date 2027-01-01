@@ -1,4 +1,11 @@
 {
+  "a2a_cli": {
+    "webhook_token": "请设置 OCTOP_A2A_WEBHOOK_TOKEN。",
+    "authorization": "此操作需要专家所有者在 Octop 中授权。请在授权后继续任务，请勿在此发送凭证。",
+    "exclusive": "--stream 与 --no-wait 只能选择一个。",
+    "token": "请设置 OCTOP_A2A_SERVER_TOKEN。",
+    "failed": "A2A 操作失败，请检查专家权限、对端地址和凭证。"
+  },
   "channel_cli": {
     "invalid": "渠道字段 {field} 无效。",
     "unknown": "未知渠道类型 {kind}，请运行 octop channel kinds。",

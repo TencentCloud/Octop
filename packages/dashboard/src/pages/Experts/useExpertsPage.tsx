@@ -37,13 +37,14 @@ export const TOOLBAR_BTN_CLASS =
 export const SEARCH_EMPTY_CLASS =
   "px-3 pt-7 pb-3 text-center text-[13px] text-muted-foreground";
 
-export type TabKey = "my" | "teams" | "market";
+export type TabKey = "my" | "teams" | "market" | "a2a";
 
 const ROSTER_RETRY_MS = [1_000, 3_000, 10_000];
 
 export function tabFromQuery(raw: string | null): TabKey | null {
   if (raw === "library" || raw === "market") return "market";
   if (raw === "managed") return "my";
+  if (raw === "a2a") return raw;
   if (raw === "my" || raw === "teams") return raw;
   return null;
 }
@@ -381,6 +382,7 @@ export function useExpertsPage() {
     else if (nextTab) setActiveTab(nextTab);
     if (create === "team") setTeamDrawer({ mode: "create" });
     if (create === "expert") void openDefaultCreate();
+    if (tab === "a2a" && !create) return;
     const next = new URLSearchParams(searchParams);
     next.delete("tab");
     next.delete("create");

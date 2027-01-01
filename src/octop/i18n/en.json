@@ -1,4 +1,11 @@
 {
+  "a2a_cli": {
+    "webhook_token": "Set OCTOP_A2A_WEBHOOK_TOKEN.",
+    "authorization": "The expert owner must authorize this action in Octop. Continue the task afterwards. Do not send credentials here.",
+    "exclusive": "Choose either --stream or --no-wait.",
+    "token": "Set OCTOP_A2A_SERVER_TOKEN.",
+    "failed": "A2A request failed. Check expert access, peer URL and credentials."
+  },
   "channel_cli": {
     "invalid": "Invalid channel field {field}.",
     "unknown": "Unknown channel kind {kind}. Run octop channel kinds.",

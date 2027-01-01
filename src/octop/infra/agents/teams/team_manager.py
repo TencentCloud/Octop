@@ -34,6 +34,7 @@ from octop_harness.teams.util import (
 
 from octop.i18n import tr
 from octop.i18n.domains.stream import format_stream_error
+from octop.infra.a2a import is_remote
 from octop.infra.agents.teams.service import _user_may_use_member, is_team_agent
 from octop.infra.agents.threads.artifact import artifact_path_allowed, extract_artifact_paths
 from octop.infra.db.repos.agents import AgentRow
@@ -155,6 +156,67 @@ async def subscribe_with_member_catchup(
     await deliver(room_thread_id, subscribe=subscribe, send=send)
 
 
+class RoomDispatches:
+    """Follow a single host thread across asynchronous inbox jobs and pauses."""
+
+    def __init__(self, teams: TeamManager, host: str, room: str) -> None:
+        self.teams = teams
+        self.host = host
+        self.room = room
+        self.queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+        self.awaiting_approval = False
+        self._steps: dict[str, dict[str, Any]] = {}
+
+    def _jobs(self) -> list[InboxMessage]:
+        harness = self.teams._agent_manager.harness_manager
+        inbox = harness.team.inbox if harness is not None else None
+        if inbox is None:
+            return []
+        return [
+            job
+            for job in inbox.list(source=self.host)
+            if job.source_thread_id == self.room and job.status in {"queued", "running", "replying"}
+        ]
+
+    def record(self, job: str, target: str, status: str, name: str | None = None) -> None:
+        step = self._steps.setdefault(job, {"name": target[-6:], "remote": is_remote(target)})
+        step["state"] = status
+        if name:
+            step["name"] = name
+
+    def progress(self) -> list[dict[str, Any]]:
+        for job in self._jobs():
+            self.record(job.id, job.target_agent_id, job.status)
+        return [step.copy() for step in self._steps.values()]
+
+    async def updates(self) -> AsyncIterator[dict[str, Any]]:
+        # The inbox marks a job terminal immediately before on_reply queues
+        # its outcome. A host follow-up may already have queued another job.
+        while not self.queue.empty() or self._jobs():
+            frame = await self.queue.get()
+            yield frame
+            if frame["type"] == "hitl_required":
+                return
+
+    def close(self, *, cancel: bool = False) -> None:
+        key = (self.host, self.room)
+        if self.teams._dispatches.get(key) is not self:
+            return
+        del self.teams._dispatches[key]
+        if not cancel:
+            return
+        manager = self.teams._agent_manager
+        harness = manager.harness_manager
+        if harness is not None and (inbox := harness.team.inbox) is not None:
+            for job in self._jobs():
+                running = job.status == "running"
+                if inbox.cancel(job.id) and running:
+                    manager.cancel_stream(
+                        job.target_agent_id, derive_peer_thread_id(self.room, job.target_agent_id)
+                    )
+        self.teams.cancel_member_hitl(self.room)
+
+
 class TeamManager:
     """Octop-side team room. Harness still owns ``ask_agent`` / inbox."""
 
@@ -184,6 +246,16 @@ class TeamManager:
         self._live_member_text: dict[str, dict[str, str]] = {}
         self._live_member_turn: dict[str, str] = {}
         self._member_wall_lock = asyncio.Lock()
+        self._dispatches: dict[tuple[str, str], RoomDispatches] = {}
+
+    def watch_dispatches(self, host: str, room: str) -> RoomDispatches:
+        """Subscribe before the first host token so fast replies cannot be lost."""
+        key = (host, room)
+        if key in self._dispatches:
+            raise RuntimeError("Room already has a dispatch observer")
+        observer = RoomDispatches(self, host, room)
+        self._dispatches[key] = observer
+        return observer
 
     def replace_thread_message_repo(self, repo: Any) -> None:
         self._thread_message_repo = repo
@@ -334,6 +406,8 @@ class TeamManager:
         error_text: str | None,
     ) -> str:
         child_name = self._display_name(msg.target_agent_id)
+        if observer := self._dispatches.get((msg.source_agent_id, msg.source_thread_id or "")):
+            observer.record(msg.id, msg.target_agent_id, msg.status, child_name)
         locale = self._locale_for(_octop_user_id(msg.user_id))
         if error_text:
             return tr(
@@ -357,8 +431,17 @@ class TeamManager:
         )
 
     async def on_reply(self, event: ReplyEvent) -> None:
-        self._end_job_from_reply(event)
         room = str(event.source_thread_id or "").strip()
+        observer = self._dispatches.get((event.source_agent_id, room))
+        if observer is not None:
+            # The harness prunes completed jobs immediately after this callback.
+            observer.record(event.inbox_id, event.target_agent_id, event.status)
+            observer.queue.put_nowait(
+                {"type": "team_reply", "content": event.reply_text}
+                if event.status == "done"
+                else {"type": "error"}
+            )
+        self._end_job_from_reply(event)
         try:
             await self._publish_reply(event, room)
         finally:
@@ -799,6 +882,18 @@ class TeamManager:
                 if text:
                     break
         streamed = result.get("deliveries")
+        observer = self._dispatches.get((speaker_id, room_thread_id))
+        if observer is not None and isinstance(streamed, list):
+            # Only this host turn's delivery tools, never checkpoint history.
+            for item in streamed:
+                observer.queue.put_nowait(
+                    {
+                        "type": "attachment",
+                        "path": item.get("workspace_path"),
+                        "filename": item.get("filename"),
+                        "mime_type": item.get("media_type"),
+                    }
+                )
         deliveries = merge_history_attachments(
             streamed if isinstance(streamed, list) else [],
             history_attachments_from_messages(list(result.get("messages") or [])),
@@ -1387,6 +1482,7 @@ class TeamManager:
             stream_host=self.stream_host_followup_to_room,
             take_prompt=self.take_peer_prompt,
             prepare_member=self._prepare_member_request,
+            remote_call=getattr(self._agent_manager, "call", None),
         )
 
     # -- jobs / runtime -------------------------------------------------------
@@ -1915,6 +2011,15 @@ class TeamManager:
         self._hitl_waiters[record.pending_id] = loop.create_future()
         request = dict(request)
         request["pending_id"] = record.pending_id
+        observer = self._dispatches.get((host_id, room_thread_id))
+        if observer is not None:
+            observer.queue.put_nowait(
+                {
+                    "type": "hitl_required",
+                    "member_pause": True,
+                    "request": request,
+                }
+            )
         return (
             {**chunk, "request": request, "pending_id": record.pending_id},
             record.pending_id,
@@ -3179,6 +3284,7 @@ def wire_host_dispatch(
     stream_host: Callable[..., Any] | None = None,
     take_prompt: Callable[[str, str | None], tuple[str, str] | None] | None = None,
     prepare_member: Callable[[str, Any], Awaitable[None]] | None = None,
+    remote_call: Callable[..., Any] | None = None,
 ) -> None:
     """Patch harness TeamManager so async ``ask_agent`` uses inbox + room stream."""
     if harness_team is None:
@@ -3234,6 +3340,8 @@ def wire_host_dispatch(
             if isinstance(request, dict):
                 thread_id = request.get("thread_id")
             room = str(thread_id or "").strip()
+            if remote_call is not None and is_remote(agent_id):
+                return await remote_call(agent_id, _chat_request_payload(request, agent_id))
             if stream_followup is not None and source == "inbox" and room and is_team(agent_id):
                 return await stream_followup(
                     request,

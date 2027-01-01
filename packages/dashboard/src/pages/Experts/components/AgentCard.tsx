@@ -1,4 +1,5 @@
 // dashboard/src/pages/Experts/components/AgentCard.tsx
+import { collaborationItems } from "../A2A/menu";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
@@ -402,6 +403,7 @@ export const AgentCard = memo(function AgentCard({
                   <AgentMoreActions
                     buttonClassName={AGENT_CARD2_MORE_CLASS}
                     extraItems={[
+                      ...collaborationItems(agent, navigate, t),
                       {
                         key: "reload",
                         icon: <RefreshCw size={14} />,

@@ -13,6 +13,8 @@ import {
 import { LayoutGrid, List, Plus, RefreshCw } from "lucide-react";
 import type { CronJobSpecOutput } from "@/api/types";
 import { useTranslation } from "react-i18next";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { userCan } from "@/utils/permissions";
 import { useNavigate } from "react-router-dom";
 import { setPendingPrefillText } from "../../Chat/hooks/chatStore";
 import {
@@ -109,6 +111,7 @@ function CronJobsPage() {
   const { isMobile, viewMode, setViewMode, showCardView } =
     useCardTableView("card");
   const navigate = useNavigate();
+  const user = useCurrentUser();
   const { activeAgentId, activeAgent } = useAgent((state) => ({
     activeAgentId: state.activeAgentId,
     activeAgent: state.activeAgent,
@@ -279,6 +282,13 @@ function CronJobsPage() {
     stickyColumns: !isMobile,
   });
 
+  const collaboration = userCan(user, "experts") ? (
+    <div className="mb-3">
+      <Button onClick={() => navigate("/experts?tab=a2a&view=tasks")}>
+        {t("a2a.taskTab")}
+      </Button>
+    </div>
+  ) : null;
   // Shared experts are not a task scope. Non-owners should see the same
   // "pick an agent" empty as if nothing were selected — no shared-expert copy.
   if (!activeAgentId || !canManageJobs) {
@@ -289,6 +299,7 @@ function CronJobsPage() {
         agentScoped
         showTeams
       >
+        {collaboration}
         <Card>
           <Empty description={t("cronJobs.noAgentSelected")} />
         </Card>
@@ -311,6 +322,7 @@ function CronJobsPage() {
       agentScoped
       showTeams
     >
+      {collaboration}
       {activeAgent?.bridge ? (
         <Alert
           type="info"

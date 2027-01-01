@@ -1,6 +1,7 @@
 # API Reference
 
-Every route is mounted under `/api`. JSON unless otherwise noted; SSE
+Dashboard routes are mounted under `/api`. A2A invitations use a separate
+`/a2a/` path on the same host. JSON unless otherwise noted; SSE
 endpoints emit `text/event-stream`; chat turns use a WebSocket
 described in [Chat (WebSocket)](#chat-websocket).
 
@@ -182,6 +183,117 @@ Model retry defaults to on, 2 extra attempts, 1s–60s, and fails the turn when
 exhausted. Tool retry defaults to on, 5 extra attempts, 1s–60s, and only
 retries a tool that raises; the error is then handed back to the model.
 These middleware settings apply the next time the expert starts.
+
+## Cross-platform collaboration (A2A)
+
+Open **Experts → Cross-platform collaboration**. Both sides can use their
+existing dashboard without starting another listener.
+
+1. In **Share an expert**, select an enabled native expert, managed expert
+   or team you own. Choose permissions, duration and limits, then confirm.
+   The web form defaults to seven days and a single-use link or QR code.
+   A recipient on the same instance can be named by username. Otherwise
+   anyone with the link can claim it once within 15 minutes. A caller label
+   is for your records and does not restrict redemption.
+2. In **Remote experts**, open the invitation in your own Octop or paste it
+   into the address field. Check the issuing host, permissions and expert
+   name before adding it. For other A2A services, use the address and an
+   optional bearer key. A public card alone cannot confirm access. Choose
+   **Add and chat** to open the conversation. You can also mention the
+   expert with `@`, add it to a team or send a task. The current chat text
+   goes to the remote service. Pasting an Octop invite in chat opens a
+   preview. A request like "Share my expert with Li, 7 days, chat only"
+   prepares a draft for review. Check the actual recipient and limits.
+3. In **Collaboration tasks**, inspect results and attachments, reply to
+   requests for input or cancel. The owner reviews tool approval in the
+   associated chat. The caller can then continue the original task.
+   Octop peers also support team progress and cooperative pause at an
+   execution boundary. A tool already running can still finish. Check for
+   side effects before confirming a retry or sending the input to another
+   expert. Either choice creates a new task.
+4. In the **Directory**, search opted-in experts on this instance and
+   your own saved connections. Request access, mark favorites, view recent
+   experts or filter by source. Listing publishes the expert name, owner
+   display name and selected summary. It grants no access. Probe a saved
+   connection to check availability without running a model. The open
+   dashboard polls for pending requests, task changes and watched peers
+   approximately every 25 seconds. Collaboration history omits message
+   bodies and keys.
+
+### Permissions and limits
+
+Native sharing defaults to chat without tools or selectable skills. The
+skills template requires a selection. Skills and custom permissions both
+limit tool access to the selected tools within the expert's configuration.
+A skill filter by itself cannot constrain what a tool can read. Inherited
+permissions use the expert's current capabilities, knowledge and approval
+rules. Managed experts and teams support inherited permissions, duration
+and daily call limits. Share a dedicated expert when data must be isolated.
+
+Daily calls reset on the configured server date. For native experts, a
+token ceiling or estimated CNY budget uses cumulative measured thread usage
+and the owner's price per million tokens. Admission checks run before the
+next turn. One turn can exceed the remaining amount. If usage is missing,
+subsequent metered turns are blocked until usage is reported. Expiration,
+key replacement and revocation prevent further access. Renew or revoke
+each invitation separately. When a replacement link matches a saved
+connection, preview it and confirm **Update connection**. The expert
+keeps its name, favorites and group. Tasks from the old connection
+will no longer appear.
+
+### Deployment and recovery
+
+Use a reachable HTTPS origin. Route the dashboard, `/join-expert`, `/api/`
+and `/a2a/` through the reverse proxy and preserve scheme and host. Outbound
+requests follow the server's URL policy. Keep invitation links private.
+The short-lived code travels in the URL fragment. Preview and redemption
+use POST bodies. Long-lived credentials stay on the servers in pairing
+mode. API callers opt in with `pair: true`. Direct key mode is available
+for compatible clients. Never include bearer keys in URLs.
+
+Use one dashboard worker. The settings store encrypts connection records,
+invitation credentials, recent task snapshots and context handles. Each
+invitation has its own task history. Key replacement invalidates previous
+handles. After restart, clients can reopen stored results and check active
+remote tasks. Interrupted local work is marked failed to avoid repeating
+tool calls. Waiting task and approval references can be restored, but
+continuation depends on the underlying runtime retaining the session.
+Chat history and audit events have separate retention policies.
+
+Dashboard requests require the expert permission. Remote connections and
+outbound calls also require custom connector access. The authenticated user
+must own the expert. Agent API tokens cannot manage these resources.
+
+| Dashboard path | Methods | Purpose |
+| --- | --- | --- |
+| `/api/a2a` | GET | My experts, invitations and remote connections |
+| `/api/a2a/discover` | POST | Preview an address and optional bearer key |
+| `/api/a2a/peers` | POST | Save or reconnect a private remote expert |
+| `/api/a2a/peers/{agent}` | PATCH, DELETE | Set source, favorite or availability reminder, or remove the connection |
+| `/api/a2a/peers/{agent}/probe` | POST | Check connectivity and latency |
+| `/api/a2a/peers/{agent}/renew` | POST | Request an extension from the owner |
+| `/api/a2a/catalog` | GET | Browse listed experts on this instance |
+| `/api/a2a/catalog/{agent}` | PUT | Set listing visibility and summary |
+| `/api/a2a/catalog/{agent}/access` | POST | Request access |
+| `/api/a2a/catalog/{agent}/access/{username}` | DELETE | Dismiss a request |
+| `/api/a2a/experts/{agent}/skills` | GET | Enabled native skills |
+| `/api/a2a/experts/{agent}/links` | POST | Issue an invitation |
+| `/api/a2a/experts/{agent}/links/{key}/rotate` | POST | Replace the bearer key |
+| `/api/a2a/experts/{agent}/links/{key}/renew` | POST | Extend an invitation |
+| `/api/a2a/experts/{agent}/links/{key}` | DELETE | Stop sharing |
+| `/api/a2a/peers/{agent}/send` | POST | Send or continue a task |
+| `/api/a2a/tasks` | GET | Recent inbound and outbound tasks |
+| `/api/a2a/tasks/{agent}` | POST | Inspect, pause, resume or cancel a task |
+| `/api/a2a/monitor` | POST | Refresh active remote tasks and return alerts |
+| `/api/a2a/activity` | GET | Recent collaboration activity |
+
+Each invitation mounts a scoped `/a2a/{agent_id}/{key_id}` base with a public
+`/.well-known/agent-card.json` below that base. Use the bearer key for protected
+operations. Octop adds `POST /pair` for invitation preview and redemption
+and authenticated `POST /control` for extension requests and pause/resume
+under this base. Standard clients can use the direct key without either
+extension. See [standalone A2A](cli.md#octop-a2a) for gRPC, card signing
+and webhook options.
 
 ## Skills and skill packages
 

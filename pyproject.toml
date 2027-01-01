@@ -64,6 +64,8 @@ dependencies = [
     "tencentcloud-sdk-python>=3.1.166",
     "pyotp>=2.10.0",
     "webauthn>=3.0.1",
+    "a2a-sdk[grpc,http-server,signing]>=1.4.1,<2",
+    "rfc8785>=0.1.4,<1",
 ]
 
 [project.optional-dependencies]

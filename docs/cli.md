@@ -19,6 +19,7 @@ Options:
   -h, --help              Show this message and exit.
 
 Commands:
+  a2a        Serve an expert or contact a remote A2A agent.
   acp        Run Octop agent as ACP server (stdio).
   admin      Admin commands.
   agent      Agent lifecycle commands.
@@ -72,6 +73,227 @@ Octop commands pick one of these transports:
 
 The dashboards and HTTP callers manage their own JWTs and do **not**
 share `~/.octop/cli_state.json`.
+
+## `octop a2a`
+
+Octop can receive [A2A 1.0](https://a2a-protocol.org/latest/specification/)
+requests and delegate to a remote peer during the same task. Use JSON-RPC,
+HTTP+JSON or gRPC. Start a standalone listener explicitly with `octop a2a serve`.
+For everyday sharing on an existing dashboard, use **Experts → Cross-platform
+collaboration**. This uses the dashboard host for HTTP+JSON and JSON-RPC.
+[See the dashboard controls](api.md#cross-platform-collaboration-a2a).
+
+### Serve an expert
+
+Set `OCTOP_A2A_SERVER_TOKEN` to a unique, high-entropy bearer token in the
+server environment. Select one enabled native expert, managed expert or
+team owned by the acting user. Use the team host ID for a team.
+
+```sh
+octop --user alice a2a serve --agent EXPERT_ID --port 9001 --grpc-port 9003
+```
+
+The public card at `/.well-known/agent-card.json` advertises JSON-RPC at
+`/a2a`, HTTP+JSON at the origin and gRPC when enabled. Its ETag supports
+conditional requests. Authenticated callers can fetch the extended card
+with the expert description. All three bindings use the same task store.
+The standard chat skill includes one Octop tag identifying the role.
+
+| Card tag | Execution | Delegating to an A2A peer |
+|---|---|---|
+| `octop/expert` | Native Octop expert with its configured knowledge, tools and skills | Attach the peer as a default MCP connector. |
+| `octop/managed` | The expert's ACP runner with its own workspace and approval policy | Attach the connector to an MCP-capable runner. |
+| `octop/team` | The host dispatches to members asynchronously and summarizes their work. | Attach the connector to a member. The host retains its dispatch-only tool policy. |
+
+A team task stays active after the initial dispatch notice. The response
+includes the host's follow-ups as the room's jobs finish. Internal member
+tool calls, private approval details and reasoning are excluded. The host
+can deliver files from its workspace. Cancellation targets the task's own
+room and signals active member turns there. Completed external actions cannot
+be undone. Separate callers should use separate listeners and tokens.
+
+**Use one listener per trusted caller.** The token permits invoking the
+expert and accessing every task on that listener. Choose an expert with
+only the tools and data the caller may use. Disabling the expert or changing
+its owner or role revokes access. Start a fresh listener when rotating credentials.
+The standalone listener keeps tasks, callback configurations and context
+mappings in memory until shutdown. Dashboard invitations use separate
+[encrypted task snapshots](api.md#deployment-and-recovery). Octop retains underlying threads and workspace files under its
+normal retention policies.
+
+### Approve a task as the owner
+
+For experts that can pause for approval, start the dashboard on a separate
+loopback port in the same process. Managed sessions and team members wait
+for decisions in that process. A separate `octop run` cannot resume those
+in-memory waits.
+
+```sh
+octop --user alice a2a serve --agent EXPERT_ID --port 9001 --dashboard-port 9002
+```
+
+Sign in to `http://127.0.0.1:9002` with the owner's Octop account. Open the
+expert's pending conversation and review the request. This optional port
+serves the regular Octop API and dashboard (when enabled). Keep it private.
+Forward only the A2A listener to the peer. The A2A token grants no dashboard
+access. After the owner decides, the peer can continue with `--task-id`.
+For a team, this collects the host summary without dispatching the job again.
+
+### Listener security
+
+Listeners bind to `127.0.0.1`. Use plain HTTP only for local development.
+For production, provide `--tls-cert chain.pem --tls-key key.pem` or terminate
+TLS at a trusted reverse proxy. Set `--public-url https://expert.example.org`.
+Forward the discovery route and both HTTP bindings, preserve Authorization
+and A2A headers and turn off SSE buffering. Expose the advertised gRPC port
+over HTTP/2 with TLS. For signed cards, supply a P-256 PEM private key via
+`--signing-key`. Share the matching public key out of band. Keep signing
+keys separate from TLS keys.
+
+### Publish selected native skills
+
+Use `--publish-skill` once per enabled native skill slug. Only authenticated
+callers can see these skill names and descriptions in the extended card.
+Public discovery continues to show the chat skill. Use distinct credentials
+for inbound and outbound calls.
+
+```sh
+octop --user alice a2a serve --agent EXPERT_ID --publish-skill summarize --publish-skill review
+octop a2a call http://127.0.0.1:9001 GetExtendedAgentCard
+octop a2a send --skill summarize http://127.0.0.1:9001 "Summarize the release"
+```
+
+The example assumes both skills are installed. The server runs in its own
+terminal. In the client terminal set `OCTOP_A2A_CLIENT_TOKEN` to the
+credential the listener expects. The extended skill ID has the form
+`octop/skill/SLUG`. A client using the generic SendMessage or
+SendStreamingMessage operation can put `{"octop.skill":"summarize"}` in
+request `metadata`. Standard clients can omit this field.
+
+With published skills, the native chat skill filter defaults to those slugs.
+An explicit choice narrows the filter for that turn. A missing, disabled or
+unpublished selection is rejected before invoking the expert. Restart the
+listener to update the signed catalog after a skill change. Without these
+flags, the expert keeps its usual skill set. This filter controls what the
+model sees in its skill catalog. Tool and workspace permissions still apply.
+Managed runners and teams retain their own resource policy and reject native
+skill selection. Requests cannot set the owner, runner, workspace, approval
+mode, connector list or knowledge-base grants through arbitrary metadata.
+
+### Contact a peer
+
+Set `OCTOP_A2A_CLIENT_TOKEN` if required. Use the base URL without the card
+path. HTTP bindings must use the discovery origin. gRPC uses that host and
+port unless explicitly pinned with `--grpc-peer-port`. Use `--ca-cert` to
+trust a private TLS CA and `--verify-key` to require an ES256 card signature
+with a pinned PEM public key or X.509 certificate. Octop checks certificate
+validity dates. Raw public keys have no expiry information. To revoke or
+rotate a pin, remove or replace its file. Each card check reads the file
+again, including in long-running MCP sessions. The operator manages this
+trust store locally. Octop does not fetch keys from card URLs or query
+online certificate revocation services. See the
+[A2A verification matrix](dev/a2a-conformance.md) for coverage and limits.
+
+```sh
+octop a2a send http://127.0.0.1:9001 "Summarize the release"
+octop a2a send --stream --context-id CONTEXT_ID http://127.0.0.1:9001 "Explain the changes"
+octop a2a send --no-wait http://127.0.0.1:9001 "Draft the report"
+octop a2a task http://127.0.0.1:9001 TASK_ID
+octop a2a send --task-id TASK_ID http://127.0.0.1:9001 "Use English"
+octop a2a task --cancel http://127.0.0.1:9001 TASK_ID
+octop a2a --binding HTTP+JSON call http://127.0.0.1:9001 ListTasks
+octop a2a --binding GRPC --grpc-peer-port 9003 call http://127.0.0.1:9001 GetExtendedAgentCard
+```
+
+For a task response, read `task.id`, `task.contextId` and `task.status.state`.
+Use `--task-id` to answer a task in `TASK_STATE_INPUT_REQUIRED`. For
+`TASK_STATE_AUTH_REQUIRED`, the expert owner must handle the approval in
+Octop before the caller continues the task. The original response stream
+stays open during authorization. After approval, send a follow-up with
+`--task-id` from another client or terminal. Never send credentials or
+tool approvals in a message. Keep one active task per context. After
+completion, reuse the context ID to start a new task. Streaming prints one
+JSON event per line. Concatenate text parts in order and honor `append` and
+`lastChunk` on artifact updates.
+
+### Call protocol operations
+
+`octop a2a call URL METHOD --params FILE` accepts the standard protobuf JSON
+request object. Omit `--params` for an empty object or use `-` for stdin.
+The client selects the tenant from the advertised interface. It supports
+all eleven operations and the `GetAgentCard` discovery shortcut.
+
+| Method | Request fields |
+|---|---|
+| `GetAgentCard`, `GetExtendedAgentCard` | Empty object |
+| `SendMessage`, `SendStreamingMessage` | `message`, optional `configuration` and `metadata` |
+| `GetTask`, `CancelTask`, `SubscribeToTask` | `id` |
+| `ListTasks` | Optional filters, `pageSize`, `pageToken`, `historyLength`, `includeArtifacts` |
+| `CreateTaskPushNotificationConfig` | `taskId`, `url`, optional `id`, `token`, `authentication` |
+| `GetTaskPushNotificationConfig`, `DeleteTaskPushNotificationConfig` | `taskId`, `id` |
+| `ListTaskPushNotificationConfigs` | `taskId`, optional `pageSize`, `pageToken` |
+
+For example, save the following as `request.json` and run
+`octop a2a call http://127.0.0.1:9001 SendMessage --params request.json`.
+
+```json
+{
+  "message": {
+    "role": "ROLE_USER",
+    "messageId": "example-1",
+    "parts": [
+      {"text": "Return the result as a JSON object."},
+      {"data": {"language": "en"}},
+      {"raw": "aGk=", "filename": "notes.txt", "mediaType": "text/plain"},
+      {"url": "https://example.org/guide.pdf", "mediaType": "application/pdf"}
+    ]
+  },
+  "configuration": {"acceptedOutputModes": ["application/json"]}
+}
+```
+
+The gateway renders structured input as JSON text. Protobuf represents JSON
+numbers as doubles. Use strings for precision-sensitive identifiers. Octop
+stores inline files under the expert's `inbound/` directory subject to its
+upload limit. HTTPS links are passed as references without automatic download.
+The expert can return text, JSON or file artifacts. For JSON-only output, ask
+the expert to generate valid JSON. Invalid JSON fails the task. Octop rejects
+slash commands. To request a direct agent message, set request metadata
+`{"octop.responseMode":"message"}`. A task is still used for interruptions,
+failures, continuations, immediate returns and push delivery.
+
+### Receive push notifications
+
+On the agent, allow each exact public HTTPS destination with a repeatable
+`--push-url https://client.example.org/webhook`. Without an allowlist the
+server advertises no push support. Registration and delivery both check
+the destination. Private addresses and redirects are disallowed.
+
+On the client, set a dedicated `OCTOP_A2A_WEBHOOK_TOKEN`. Optionally set
+`OCTOP_A2A_NOTIFICATION_TOKEN` for a second per-configuration check. Run
+`octop a2a webhook --task-id TASK_ID --port 9002` behind an HTTPS reverse
+proxy forwarding `POST /webhook`. Repeat `--task-id` to accept several tasks.
+Register the URL with `CreateTaskPushNotificationConfig`, using
+`authentication.scheme` of `Bearer` and the webhook secret in
+`authentication.credentials`. If configured, set `token` to the second
+secret. Pass secrets through protected stdin. The receiver acknowledges
+authenticated events for allowed tasks and prints each event as JSON.
+Consumers should tolerate redelivery and check `GetTask` after interruptions.
+
+### Delegate from an Octop agent
+
+Register a custom stdio MCP server with command `octop`, arguments
+`["a2a", "mcp", "https://expert.example.org"]` and the peer's token in its
+environment as `OCTOP_A2A_CLIENT_TOKEN`. Select the connector in the
+expert's default connectors. A managed runner must accept stdio MCP. For a
+team, configure this on the member that should contact the peer.
+
+The tools `delegate`, `get_task` and `a2a_call` use that pinned peer.
+`delegate` accepts optional `context_id`, `task_id` and `skill` arguments.
+Use `a2a_call` with `GetExtendedAgentCard` to discover the peer's advertised
+skills. Grant `a2a_call` only to experts trusted to cancel tasks and manage
+callback configurations. Point the connector at a different listener to
+avoid a delegation loop.
 
 ## `octop cls`
 

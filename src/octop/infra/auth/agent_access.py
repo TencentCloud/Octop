@@ -21,6 +21,7 @@ OCTOP_API_USER_KEY = "octop_api_user"
 # Credentials, sign-in, and instance setup stay with the person at the keyboard.
 _DENIED_PREFIXES = (
     "/api/auth/",
+    "/api/a2a/",
     "/api/setup",
     "/api/internal/",
     "/api/admin/security",

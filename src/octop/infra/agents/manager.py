@@ -47,6 +47,8 @@ from octop.i18n.domains.agents import (
     NO_MODELS_CONFIGURED,
     format_agent_start_error,
 )
+from octop.infra.a2a import RUNNER as A2A_RUNNER
+from octop.infra.a2a import is_remote
 from octop.infra.agents.acp import (
     attach_managed_turn,
     install_acp_file_edits,
@@ -154,6 +156,7 @@ from octop.infra.utils.ulid import new_short_id
 
 if TYPE_CHECKING:
     from octop.config import OctopConfig
+    from octop.infra.a2a.peers import RemotePeers
     from octop.infra.agents.experts.catalog import ExpertCatalog
     from octop.infra.agents.plugins.manager import PluginManager
     from octop.infra.cron.manager import CronManager
@@ -692,6 +695,7 @@ class AgentManager:
         plugin_manager: PluginManager | None = None,
     ) -> None:
         self._repos = repos
+        self._remote_peers: RemotePeers | None = None
         self._paths = paths
         from octop.config import OctopConfig as _OctopConfig  # noqa: PLC0415
 
@@ -790,6 +794,7 @@ class AgentManager:
     def replace_persistence(self, repos: RepoBundle, config: OctopConfig) -> None:
         """Retarget repos/config and rebuild settings stores after control-plane rebind."""
         self._repos = repos
+        self._remote_peers = None
         self._config = config
         self._langfuse = LangfuseSettingsStore(
             settings_repo=repos.settings_repo,
@@ -1101,6 +1106,10 @@ class AgentManager:
             self._assert_agent_name_available(spec.user_id, spec.name)
             if spec.agent_id:
                 validate_custom_agent_id(spec.agent_id)
+                if is_remote(spec.agent_id) and not (
+                    spec.kind == "managed" and spec.config.get("managed_runner") == A2A_RUNNER
+                ):
+                    raise OctopError(ErrorCode.AGENT_ID_INVALID, "Reserved A2A id")
                 if self._repos.agent_repo.get(spec.agent_id) is not None:
                     raise OctopError(
                         ErrorCode.AGENT_ID_TAKEN,
@@ -1717,6 +1726,11 @@ class AgentManager:
         except OSError:
             logger.exception("rmtree failed for %s; agent removed from DB anyway", workspace_dir)
         self._repos.agent_repo.delete(agent_id)
+        if getattr(self, "_remote_peers", None) is not None:
+            self.remote_peers.forget(agent_id)
+        if getattr(row, "id", None) and hasattr(self._repos, "settings_repo"):
+            await asyncio.to_thread(self._repos.settings_repo.delete, f"a2a.{row.id}")
+            await asyncio.to_thread(self._repos.settings_repo.delete, f"a2ajobs.{row.id}")
         from octop.infra.users.groups import RESOURCE_EXPERT, GroupAccess  # noqa: PLC0415
 
         GroupAccess(self._repos).clear(RESOURCE_EXPERT, agent_id)
@@ -2869,6 +2883,14 @@ class AgentManager:
 
         return {"on_model_failure": decide, "resume_checkpoint": manual}
 
+    @property
+    def remote_peers(self) -> RemotePeers:
+        if self._remote_peers is None:
+            from octop.infra.a2a.peers import RemotePeers
+
+            self._remote_peers = RemotePeers(self._repos)
+        return self._remote_peers
+
     async def stream(self, agent_id: str, request: dict[str, Any]) -> AsyncIterator[Any]:
         """Stream harness chunks (Langfuse tracing handled inside octop-harness)."""
         if self._harness_manager is None:
@@ -2879,6 +2901,11 @@ class AgentManager:
             self._thread_execution_lock(agent_id, thread_id),
             self._track_invocation(agent_id),
         ):
+            if is_remote(agent_id):
+                text = await self.remote_peers.turn(agent_id, request)
+                yield {"type": "token", "content": text}
+                yield {"type": "done"}
+                return
             await self.ensure_expert_runtime(agent_id)
             self._apply_pending_bootstrap_graph_refresh(agent_id)
             request = dict(request)
@@ -2942,6 +2969,12 @@ class AgentManager:
 
     async def call(self, agent_id: str, request: dict[str, Any]) -> dict[str, Any]:
         """Non-streaming harness invocation (one-shot agent call)."""
+        if is_remote(agent_id):
+            from langchain_core.messages import AIMessage
+
+            async with self._thread_execution_lock(agent_id, str(request.get("thread_id") or "")):
+                text = await self.remote_peers.turn(agent_id, request)
+            return {"messages": [AIMessage(content=text)]}
         if self._harness_manager is None:
             raise self._unavailable_error(agent_id)
         async with self._track_invocation(agent_id):
@@ -3018,6 +3051,10 @@ class AgentManager:
 
     def cancel_stream(self, agent_id: str, thread_id: str) -> None:
         """Signal octop-harness to stop the active stream for *(agent_id, thread_id)*."""
+        if is_remote(agent_id):
+            if worker := self.remote_peers.running.get((agent_id, thread_id)):
+                worker.cancel()
+            return
         if self._harness_manager is not None:
             self._harness_manager.cancel(agent_id, thread_id)
 
