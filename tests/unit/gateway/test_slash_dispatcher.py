@@ -212,10 +212,20 @@ async def test_agent_switch_emits_client_action(dispatcher, ctx):
 
 
 async def test_model_set_emits_client_action(dispatcher, ctx):
+    import json
+
+    assert ctx.agent_manager is not None
+    ctx.agent_manager._repos.provider_repo.create(
+        name="openai",
+        kind="openai",
+        base_url="https://api.openai.com/v1",
+        api_key="sk-test",
+        models_json=json.dumps([{"id": "gpt-4o", "enabled": True}]),
+    )
     sink = BufferSink()
     await dispatcher.handle(SlashCommand("model", "openai:gpt-4o"), ctx, sink)
     assert any(
-        a.get("action") == "set_model" and a.get("model") == "openai:gpt-4o" for a in sink.actions
+        a.get("action") == "set_model" and a.get("model") == "openai/gpt-4o" for a in sink.actions
     )
 
 
