@@ -14,6 +14,7 @@ from octop.infra.setup.self_update import (
     UpgradeResult,
     _all_mirrors_failed,
     build_upgrade_command,
+    extract_versions_from_simple_page,
     fetch_pypi_info,
     index_label,
     is_newer,
@@ -158,6 +159,72 @@ def test_fetch_pypi_info_skips_versioned_fetch_when_stable_is_latest(
     assert info.description is not None
     assert "stable" in info.description
     assert urls == ["https://pypi.org/pypi/octop/json"]
+
+
+class _HtmlResp:
+    def __init__(self, body: str) -> None:
+        self._raw = body.encode("utf-8")
+
+    def read(self) -> bytes:
+        return self._raw
+
+    def __enter__(self) -> _HtmlResp:
+        return self
+
+    def __exit__(self, *args: object) -> None:
+        return None
+
+
+def test_extract_versions_from_simple_page_parses_wheels_sdists_and_skips_yanked() -> None:
+    html = """
+    <html><body>
+      <a href="../../packages/octop-1.0.2-py3-none-any.whl#sha256=aaa">octop-1.0.2-py3-none-any.whl</a>
+      <a href="octop-1.0.3.tar.gz">octop-1.0.3.tar.gz</a>
+      <a href="octop-1.0.4%621-py3-none-any.whl">octop-1.0.4b1-py3-none-any.whl</a>
+      <a href="octop-9.9.9-py3-none-any.whl" data-yanked="broken">octop-9.9.9-py3-none-any.whl</a>
+      <a href="octop-1.0.3-py3-none-any.whl">duplicate</a>
+    </body></html>
+    """
+    assert extract_versions_from_simple_page(html) == ["1.0.2", "1.0.3", "1.0.4b1"]
+
+
+def test_fetch_pypi_info_falls_back_to_mirrors_and_picks_newest_version(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import urllib.error
+
+    def fake_urlopen(req: object, timeout: int = 10) -> _HtmlResp:
+        url = getattr(req, "full_url", "")
+        if url == "https://pypi.org/pypi/octop/json":
+            raise TimeoutError("timed out")
+        if "tsinghua" in url:
+            raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)  # type: ignore[arg-type]
+        if "tencent" in url:
+            return _HtmlResp('<a href="octop-1.0.2-py3-none-any.whl">octop-1.0.2.whl</a>')
+        if "aliyun" in url:
+            return _HtmlResp(
+                '<a href="octop-1.0.3.tar.gz">octop-1.0.3.tar.gz</a>'
+                '<a href="octop-1.0.4b1-py3-none-any.whl">octop-1.0.4b1-py3-none-any.whl</a>'
+            )
+        raise urllib.error.URLError("unreachable")
+
+    monkeypatch.setattr("octop.infra.setup.self_update.urllib.request.urlopen", fake_urlopen)
+    info = fetch_pypi_info()
+    assert info is not None
+    assert info.version == "1.0.4b1"
+    assert info.latest_stable == "1.0.3"
+    assert info.source == "mirrors.aliyun.com"
+    assert info.description is None
+
+
+def test_fetch_pypi_info_returns_none_when_pypi_and_all_mirrors_fail(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fake_urlopen(req: object, timeout: int = 10) -> _HtmlResp:
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr("octop.infra.setup.self_update.urllib.request.urlopen", fake_urlopen)
+    assert fetch_pypi_info() is None
 
 
 def test_build_upgrade_command_prerelease_flags(
