@@ -2,16 +2,17 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from octop_gateway.media import MediaBackend
-from octop_gateway.models import MessageEvent
+from octop_gateway.models import MessageEvent, MessageEventType
 from octop_harness.backends.workspace import BackendWorkspace
 
-from octop.i18n import channel_tool_hint_end, channel_tool_hint_start, tool_display_name
+from octop.i18n import channel_tool_hint_end, channel_tool_hint_start, tool_display_name, tr
 from octop.infra.gateway.hitl.format import normalize_hitl_request
 from octop.infra.gateway.hitl.stream_compat import install_harness_hitl_compat
 from octop.infra.gateway.media.tool_media import (
@@ -20,7 +21,8 @@ from octop.infra.gateway.media.tool_media import (
     select_turn_tool_results,
 )
 from octop.infra.gateway.process.agent_resolve import harness_workspace_for_agent
-from octop.infra.gateway.process.interactive_answers import ChannelAnswer
+from octop.infra.gateway.process.interactive_answers import ChannelAnswer, restore_surfaces
+from octop.infra.gateway.process.interactive_views import conversation_link
 from octop.infra.gateway.process.usage_record import UsageTracker
 from octop.infra.gateway.threads import ThreadRegistry
 from octop.infra.history.projection import TurnHistoryTracker
@@ -41,6 +43,7 @@ logger = logging.getLogger(__name__)
 class StreamProjectionState:
     hitl_paused: bool = False
     hitl_pending_id: str | None = None
+    message_repo: Any | None = None
 
 
 @dataclass
@@ -148,10 +151,40 @@ async def _project_chunks(
     chunk_observer: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
 ) -> AsyncIterator[MessageEvent]:
     loc = normalize_locale(str(locale))
+    preview = hitl_ctx is not None and hitl_ctx.channel_type in {
+        "feishu",
+        "weixin",
+        "qq",
+        "telegram",
+    }
+    link = ""
+    history_repo = None
+    surfaces: dict[str, dict[str, Any]] = {}
+    prefix = ""
+    if (
+        preview
+        and hitl_ctx
+        and hitl_ctx.user_id > 0
+        and hitl_ctx.chat_type == ThreadRegistry.CHAT_TYPE_DM
+        and hitl_ctx.session_key.startswith(f"{agent_id}:{hitl_ctx.channel_type}:")
+        and hitl_ctx.session_key.endswith(":dm")
+    ):
+        origin = getattr(getattr(agent_manager, "octop_config", None), "public_base_url", "")
+        link = conversation_link(origin, hitl_ctx.thread_id)
+        history_repo = projection_state.message_repo if projection_state else None
+    # Older gateway releases keep the plain HTTPS link in the text response.
+    private_link = getattr(MessageEvent, "private_link", None)
     answer = (
         None
         if hitl_ctx and hitl_ctx.channel_type == ThreadRegistry.CHANNEL_DASHBOARD
-        else ChannelAnswer(loc)
+        else ChannelAnswer(
+            loc,
+            link=link,
+            surfaces=surfaces,
+            native_link=bool(
+                private_link and hitl_ctx and hitl_ctx.channel_type in {"feishu", "telegram"}
+            ),
+        )
     )
     tool_state = _ToolProjectionState()
     # stream() / resume_hitl() load a cold expert before the first chunk, so
@@ -196,6 +229,9 @@ async def _project_chunks(
         )
         if message_ended and answer is not None and (tail := answer.finish()):
             yield MessageEvent.delta(tail)
+        if message_ended and answer and answer.pending_link and private_link:
+            yield private_link(tr("channel.open_view", loc), answer.pending_link)
+            answer.pending_link = ""
 
         if ctype == "token":
             if node_changed:
@@ -203,6 +239,21 @@ async def _project_chunks(
             tool_state.current_node = node
             content = chunk.get("content") or ""
             if answer is not None:
+                # Delay the bounded history lookup until a private response
+                # mentions A2UI, including a fence split over several tokens.
+                if history_repo is not None and hitl_ctx:
+                    sample = prefix + content.lower()
+                    prefix = sample[-3:]
+                    if "a2ui" in sample:
+                        try:
+                            surfaces.update(
+                                await asyncio.to_thread(
+                                    restore_surfaces, history_repo, hitl_ctx.thread_id, loc
+                                )
+                            )
+                        except Exception:
+                            logger.warning("Unable to recover prior channel views", exc_info=True)
+                        history_repo = None
                 content = answer.feed(content)
             if content:
                 yield MessageEvent.delta(content)
@@ -294,6 +345,17 @@ async def _project_chunks(
 
     if answer is not None and (tail := answer.finish()):
         yield MessageEvent.delta(tail)
+    if answer and answer.pending_link and private_link:
+        yield private_link(tr("channel.open_view", loc), answer.pending_link)
+    if preview and answer and answer.chart:
+        from octop.infra.gateway.process.chart_preview import chart_preview
+
+        try:
+            image = await asyncio.to_thread(chart_preview, answer.chart)
+        except Exception as exc:
+            logger.warning("Chart preview unavailable (%s)", type(exc).__name__)
+        else:
+            yield MessageEvent(type=MessageEventType.MESSAGE, content=[image])
 
 
 def _with_session_auto_approve(

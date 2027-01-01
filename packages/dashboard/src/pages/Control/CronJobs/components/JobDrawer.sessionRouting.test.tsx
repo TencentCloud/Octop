@@ -72,6 +72,7 @@ describe("cron drawer session routing", () => {
     ["agent:feishu:ou_example:dm", true],
     ["agent:wecom:user_example:dm", false],
     ["thread:existing-thread", false],
+    ["artifact:weather:existing-thread", false],
     ["latest", false],
   ])(
     "preserves %s when editing only the name (fresh=%s)",

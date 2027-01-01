@@ -15,6 +15,15 @@ def owned(services: SharedServices, user_id: int, key: str) -> dict[str, Any]:
     item = services.artifact_repo.get(user_id, key)
     if not item:
         raise OctopError(ErrorCode.NOT_FOUND, "Artifact not found")
+    if item["kind"] == "a2ui" and not item["archived"]:
+        row = services.thread_repo.get(item["thread_id"])
+        item["can_refresh"] = bool(
+            row
+            and row.user_id == user_id
+            and row.agent_id == item["agent_id"]
+            and row.channel_type == ThreadRegistry.CHANNEL_DASHBOARD
+            and not row.contributed
+        )
     return item
 
 
@@ -32,7 +41,14 @@ def save(
         not row
         or row.user_id != user_id
         or row.agent_id != agent_id
-        or row.channel_type != ThreadRegistry.CHANNEL_DASHBOARD
+        or (
+            row.channel_type != ThreadRegistry.CHANNEL_DASHBOARD
+            and not (
+                row.channel_type in {"feishu", "telegram", "qq", "weixin"}
+                and row.session_key.startswith(f"{agent_id}:{row.channel_type}:")
+                and row.session_key.endswith(":dm")
+            )
+        )
     ):
         raise OctopError(ErrorCode.NOT_FOUND, "Thread not found")
     key = services.artifact_repo.create(user_id, agent_id, thread_id, title, kind, source)

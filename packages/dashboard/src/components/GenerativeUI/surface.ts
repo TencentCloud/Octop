@@ -31,7 +31,22 @@ const event = z
   })
   .strict();
 
-const base = z.object({ id });
+const base = z.object({
+  id,
+  visibleWhen: z
+    .object({
+      value: binding,
+      equals: z.union([z.string(), z.boolean(), z.number()]),
+    })
+    .optional(),
+});
+const control = base.extend({ required: z.boolean().optional() });
+const operand = z.union([z.number(), binding]);
+const calculation = z.object({
+  op: z.enum(["add", "subtract", "multiply", "divide"]),
+  left: operand,
+  right: operand,
+});
 const items = z
   .array(
     z.record(
@@ -44,6 +59,18 @@ const timeline = z
   .array(z.object({ title: text, detail: text.optional() }))
   .max(64);
 const component = z.discriminatedUnion("component", [
+  base.extend({
+    component: z.enum([
+      "Map",
+      "Calendar",
+      "Kanban",
+      "Gantt",
+      "Tree",
+      "Graph",
+      "Repeater",
+    ]),
+    rows: z.union([items, binding]),
+  }),
   base.extend({ component: z.enum(["Row", "Column", "List"]), children }),
   base.extend({ component: z.literal("Card"), child: id }),
   base.extend({
@@ -56,12 +83,12 @@ const component = z.discriminatedUnion("component", [
   base.extend({
     component: z.literal("Metric"),
     label: text,
-    value: z.union([z.number(), text]),
+    value: z.union([z.number(), text, calculation]),
     detail: text.optional(),
   }),
   base.extend({ component: z.literal("Callout"), title: text, text }),
   base.extend({ component: z.literal("Accordion"), title: text, child: id }),
-  base.extend({
+  control.extend({
     component: z.literal("MultiSelect"),
     label: text,
     value: binding,
@@ -70,6 +97,7 @@ const component = z.discriminatedUnion("component", [
   base.extend({ component: z.literal("Divider") }),
   base.extend({
     component: z.literal("Tabs"),
+    steps: z.boolean().optional(),
     tabs: z
       .array(z.object({ title: text, child: id }))
       .min(1)
@@ -80,12 +108,13 @@ const component = z.discriminatedUnion("component", [
     child: id,
     action: z.object({ event }).strict(),
   }),
-  base.extend({
+  control.extend({
     component: z.literal("TextField"),
+    format: z.enum(["email", "number", "text"]).optional(),
     label: text,
     value: binding,
   }),
-  base.extend({
+  control.extend({
     component: z.literal("CheckBox"),
     label: text,
     value: binding,
@@ -97,13 +126,13 @@ const component = z.discriminatedUnion("component", [
     min: z.number().optional(),
     max: z.number().optional(),
   }),
-  base.extend({
+  control.extend({
     component: z.literal("ChoicePicker"),
     label: text,
     value: binding,
     options: z.array(z.object({ label: text, value: z.string() })).max(64),
   }),
-  base.extend({
+  control.extend({
     component: z.literal("DateTimeInput"),
     label: text,
     value: binding,
@@ -117,7 +146,18 @@ const component = z.discriminatedUnion("component", [
   }),
   base.extend({
     component: z.literal("Table"),
-    columns: z.array(id).min(1).max(16),
+    columns: z
+      .array(
+        z.union([
+          id,
+          z
+            .object({ name: id })
+            .strict()
+            .transform((c) => c.name),
+        ]),
+      )
+      .min(1)
+      .max(16),
     rows: z.union([items, binding]),
   }),
   base.extend({
@@ -181,6 +221,26 @@ function parts(p: string) {
         .map((k) => k.replace(/~1/g, "/").replace(/~0/g, "~"));
 }
 export function lookup(model: Model, value: unknown): unknown {
+  if (value && typeof value === "object" && "op" in value) {
+    const formula = calculation.safeParse(value);
+    if (!formula.success) return undefined;
+    const number = (input: z.infer<typeof operand>) => {
+      const v = lookup(model, input);
+      return typeof v === "number" || (typeof v === "string" && v.trim())
+        ? Number(v)
+        : NaN;
+    };
+    const { op, left, right } = formula.data;
+    const a = number(left),
+      b = number(right);
+    const result = {
+      add: a + b,
+      subtract: a - b,
+      multiply: a * b,
+      divide: a / b,
+    }[op];
+    return Number.isFinite(result) ? Number(result.toPrecision(12)) : "—";
+  }
   if (
     !value ||
     typeof value !== "object" ||
@@ -246,10 +306,42 @@ function checkTree(nodes: Map<string, Component>, partial: boolean) {
   visit("root");
 }
 // Only remove trailing separators outside quoted strings, once per finished response.
-function cleanJSON(input: string) {
-  return input.replace(/"(?:[^"\\]|\\.)*"|,(?=\s*[\]}])/g, (match) =>
+export function cleanJSON(input: string) {
+  const clean = input.replace(/"(?:[^"\\]|\\.)*"|,(?=\s*[\]}])/g, (match) =>
     match === "," ? "" : match,
   );
+  // Reorder only a complete suffix of closers. Never synthesize missing data.
+  return clean
+    .split("\n")
+    .map((line) => {
+      const stack: string[] = [];
+      let quoted = false;
+      for (let i = 0; i < line.length; i++) {
+        const c = line[i];
+        if (quoted && c === "\\") {
+          i++;
+          continue;
+        }
+        if (c === '"') {
+          quoted = !quoted;
+          continue;
+        }
+        if (quoted) continue;
+        if (c === "{" || c === "[") stack.push(c === "{" ? "}" : "]");
+        if (c !== "}" && c !== "]") continue;
+        if (stack.at(-1) === c) {
+          stack.pop();
+          continue;
+        }
+        const tail = line.slice(i).replace(/\s/g, "");
+        if (stack.length > 64 || stack.length !== tail.length) return line;
+        if ([...tail].sort().join("") !== [...stack].sort().join(""))
+          return line;
+        return line.slice(0, i) + stack.reverse().join("");
+      }
+      return line;
+    })
+    .join("\n");
 }
 export function timelineItems(value: unknown) {
   const parsed = timeline.safeParse(value);
@@ -279,6 +371,7 @@ export function decodeSurface(
   raw: unknown,
   partial = false,
   recover = false,
+  initial?: Surface,
 ): Surface | null {
   if ((typeof raw === "string" ? raw : JSON.stringify(raw)).length > maxSource)
     throw Error("size");
@@ -310,7 +403,9 @@ export function decodeSurface(
     (!partial && !batch.length)
   )
     throw Error("batch");
-  let surface: Surface | null = null;
+  let surface: Surface | null = initial
+    ? { ...initial, nodes: new Map(initial.nodes) }
+    : null;
   for (const item of batch) {
     let degraded = false;
     let candidate = item;
@@ -373,6 +468,8 @@ export function decodeSurface(
       }
     }
   }
+  if (initial && surface && snapshot(surface, surface.model).length > maxSource)
+    throw Error("size");
   return surface;
 }
 export function rows(value: unknown) {

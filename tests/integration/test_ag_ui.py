@@ -44,7 +44,10 @@ async def test_silent_turn_keeps_connection_and_cancels_cleanly(
     assert closed.is_set()
 
 
-async def test_run_agent(tmp_octop_home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("structured", [False, True])
+async def test_run_agent(
+    tmp_octop_home: Path, monkeypatch: pytest.MonkeyPatch, structured: bool
+) -> None:
     monkeypatch.setattr(
         "octop.infra.gateway.process.thread_title.should_autotitle", lambda *_args, **_kwargs: False
     )
@@ -78,7 +81,7 @@ async def test_run_agent(tmp_octop_home: Path, monkeypatch: pytest.MonkeyPatch) 
             "tools": [],
             "context": [],
             "state": {},
-            "forwardedProps": {},
+            "forwardedProps": {"octopViews": True} if structured else {},
         }
         url = f"{base}/ag-ui"
         assert (await c.post(url, json=body)).status_code == 401
@@ -101,7 +104,20 @@ async def test_run_agent(tmp_octop_home: Path, monkeypatch: pytest.MonkeyPatch) 
         texts = [f for f in frames if f["type"].startswith("TEXT_MESSAGE_")]
         assert texts[0]["type"] == "TEXT_MESSAGE_START" and texts[-1]["type"] == "TEXT_MESSAGE_END"
         assert len({f["messageId"] for f in texts}) == 1
-        assert "".join(f.get("delta", "") for f in texts) == artifact
+        assert "".join(f.get("delta", "") for f in texts) == ("" if structured else artifact)
+        views = [f for f in frames if f.get("name") == "octop.view"]
+        if structured:
+            assert len(views) == 1
+            assert views[0]["value"] == {
+                "messageId": texts[0]["messageId"],
+                "index": 0,
+                "kind": "artifact",
+                "title": "Counter",
+                "summary": "Counter",
+                "data": "<output>0</output>\n",
+            }
+        else:
+            assert not views
         history = await c.get(f"{base}/threads/{thread}/history", headers=auth)
         history.raise_for_status()
         assert history.json()["messages"][-1]["content"] == [{"type": "text", "text": artifact}]
@@ -121,6 +137,133 @@ async def test_run_agent(tmp_octop_home: Path, monkeypatch: pytest.MonkeyPatch) 
         assert "TEXT_MESSAGE_CONTENT" not in blocked.text
 
 
+async def test_activity_stream_recovery_and_action(
+    tmp_octop_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "octop.infra.gateway.process.thread_title.should_autotitle", lambda *_: False
+    )
+    init = {
+        "version": "1.0",
+        "createSurface": {"surfaceId": "choice", "catalogId": "urn:octop:ui:1"},
+    }
+    nodes = [
+        {
+            "id": "root",
+            "component": "Button",
+            "child": "label",
+            "action": {"event": {"name": "choose", "context": {"option": {"path": "/value"}}}},
+        },
+        {"id": "label", "component": "Text", "text": "Choose"},
+    ]
+    update = {"version": "1.0", "updateComponents": {"surfaceId": "choice", "components": nodes}}
+    block = "\n".join(["```a2ui", json.dumps(init), json.dumps(update), "```"])
+    fake = FakeHarnessAgent(
+        chunks=[
+            {"type": "token", "node": "agent", "content": block[:50]},
+            {"type": "token", "node": "agent", "content": block[50:]},
+            {
+                "type": "state_update",
+                "data": {
+                    "messages": [
+                        HumanMessage(content="hi", id="h"),
+                        AIMessage(content=block, id="a"),
+                    ]
+                },
+            },
+        ]
+    )
+    async with octop_client(tmp_octop_home, fake_agent=fake) as (c, _server):
+        await bootstrap_admin(c, tmp_octop_home)
+        auth = await auth_header(c)
+        await seed_openai_provider(c, auth)
+        aid = await create_agent(c, auth)
+        base = f"/api/agents/{aid}"
+        tid = (await c.post(base + "/threads", headers=auth)).json()["thread_id"]
+        url = base + "/ag-ui"
+        recovery = url + "/threads/" + tid
+        assert (await c.get(recovery)).status_code == 401
+        assert (await c.get(url + "/threads/missing", headers=auth)).status_code == 404
+        body = {
+            "threadId": tid,
+            "runId": "first",
+            "messages": [{"role": "user", "content": "hi"}],
+            "forwardedProps": {"a2ui": True},
+        }
+        response = await c.post(url, headers=auth, json=body)
+        frames = [
+            json.loads(line[6:]) for line in response.text.splitlines() if line.startswith("data: ")
+        ]
+        activities = [f for f in frames if f["type"].startswith("ACTIVITY_")]
+        start, delta, final = activities
+        assert start["content"]["status"] == "building"
+        assert delta["patch"] == [{"op": "add", "path": "/a2ui_operations/-", "value": update}]
+        assert final["content"]["status"] == "ready"
+        assert final["messageId"] == delta["messageId"] == start["messageId"]
+        assert not any(f.get("name") == "octop.view" for f in frames)
+        assert (await c.get(recovery, headers=auth)).json() == [
+            {"type": "STATE_SNAPSHOT", "snapshot": {"surfaceIds": ["choice"]}},
+            final,
+        ]
+        action = {
+            "surfaceId": "choice",
+            "sourceComponentId": "root",
+            "name": "choose",
+            "context": {"option": "tea"},
+        }
+
+        def submit(event: dict[str, Any]) -> dict[str, Any]:
+            return {
+                **body,
+                "runId": "second",
+                "messages": [],
+                "forwardedProps": {"a2ui": True, "a2uiAction": {"userAction": event}},
+            }
+
+        for bad in [
+            {"name": "other"},
+            {"context": {"unbound": True}},
+            {"sourceComponentId": "label"},
+        ]:
+            assert (
+                await c.post(url, headers=auth, json=submit({**action, **bad}))
+            ).status_code == 422
+        response = await c.post(url, headers=auth, json=submit(action))
+        assert response.status_code == 200 and "RUN_FINISHED" in response.text
+
+
+async def test_incomplete_replacement_rolls_back_provisional_activity() -> None:
+    saved = {
+        "surfaceId": "week",
+        "catalogId": "urn:octop:ui:1",
+        "components": [{"id": "root", "component": "Text", "text": "Original"}],
+        "dataModel": {},
+    }
+    surfaces = {"week": saved}
+
+    async def chunks() -> AsyncIterator[dict[str, Any]]:
+        yield {
+            "type": "token",
+            "content": '```a2ui\n{"version":"1.0","createSurface":{"surfaceId":"week","catalogId":"urn:octop:ui:1"}}\n',
+        }
+        yield {"type": "token", "content": '{"version":"1.0","updateComponents":'}
+        yield {"type": "error", "message": "offline"}
+
+    body = RunAgentInput.model_validate(
+        {
+            "threadId": "t",
+            "runId": "r",
+            "messages": [{"role": "user", "content": "revise"}],
+            "forwardedProps": {"a2ui": True},
+        }
+    )
+    frames = [f async for f in events(body, chunks(), surfaces=surfaces)]
+    snapshots = [f["content"] for f in frames if f["type"] == "ACTIVITY_SNAPSHOT"]
+    assert [s["status"] for s in snapshots] == ["ready", "building", "ready"]
+    assert snapshots[0] == snapshots[-1] and surfaces == {"week": saved}
+    assert frames[-1]["type"] == "RUN_ERROR"
+
+
 async def test_run_error_closes_text() -> None:
     async def chunks() -> AsyncIterator[dict[str, Any]]:
         yield {"type": "token", "content": "partial"}
@@ -131,6 +274,72 @@ async def test_run_error_closes_text() -> None:
     )
     frames = [f async for f in events(body, chunks())]
     assert [f["type"] for f in frames][-2:] == ["TEXT_MESSAGE_END", "RUN_ERROR"]
+
+
+@pytest.mark.parametrize("opt_in", [True, False])
+async def test_structured_views_are_opt_in_and_keep_message_identity(opt_in: bool) -> None:
+    create = {
+        "version": "1.0",
+        "createSurface": {
+            "surfaceId": "budget",
+            "catalogId": "urn:octop:ui:1",
+            "components": [{"id": "root", "component": "Text", "text": "Budget"}],
+        },
+    }
+    source = (
+        "Results\n```a2ui\n"
+        + json.dumps(create)
+        + "\n```\n```octop-artifact Costs\n<main>42</main>\n```"
+    )
+
+    async def chunks():
+        for char in source:
+            yield {"type": "token", "content": char}
+
+    body = RunAgentInput.model_validate(
+        {
+            "threadId": "t",
+            "runId": "r",
+            "messages": [{"role": "user", "content": "hi"}],
+            "forwardedProps": {"octopViews": opt_in},
+        }
+    )
+    frames = [f async for f in events(body, chunks())]
+    text = "".join(f.get("delta", "") for f in frames)
+    views = [f["value"] for f in frames if f.get("name") == "octop.view"]
+    if not opt_in:
+        assert text == source and not views
+        return
+    assert text.strip() == "Results"
+    assert [v["index"] for v in views] == [0, 1]
+    assert all(v["messageId"] == frames[1]["messageId"] for v in views)
+    assert views[0]["kind"] == "a2ui" and views[0]["data"] == [create]
+    assert views[0]["summary"] == "Budget"
+    assert views[1]["kind"] == "artifact" and views[1]["title"] == "Costs"
+    assert views[1]["data"].strip() == "<main>42</main>"
+    assert frames[-1]["type"] == "RUN_FINISHED"
+
+
+@pytest.mark.parametrize("locale", ["en", "zh"])
+async def test_incomplete_structured_view_stays_out_of_text(locale: str) -> None:
+    from octop.i18n import tr
+
+    async def chunks():
+        yield {"type": "token", "content": "```octop-artifact\n<script>private()"}
+        yield {"type": "error", "message": "offline"}
+
+    body = RunAgentInput.model_validate(
+        {
+            "threadId": "t",
+            "runId": "r",
+            "messages": [{"role": "user", "content": "hi"}],
+            "forwardedProps": {"octopViews": True},
+        }
+    )
+    frames = [f async for f in events(body, chunks(), locale=locale)]
+    assert "".join(f.get("delta", "") for f in frames) == tr("channel.interactive_answer", locale)
+    assert not any(f.get("name") == "octop.view" for f in frames)
+    assert frames[-1]["type"] == "RUN_ERROR"
 
 
 async def test_ag_ui_delivers_only_current_tool_results_once() -> None:

@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 from tests.support.app import octop_client
@@ -58,3 +59,65 @@ async def test_private_library(tmp_octop_home: Path) -> None:
         assert (await c.delete(key + "?revision=1", headers=me)).status_code == 409
         assert (await c.delete(key + "?revision=13", headers=me)).status_code == 204
         assert (await c.get(key, headers=me)).status_code == 404
+
+
+async def test_schedule_private_data_refresh(tmp_octop_home: Path) -> None:
+    async with octop_client(tmp_octop_home) as (c, _):
+        await bootstrap_admin(c, tmp_octop_home)
+        me = await auth_header(c)
+        await seed_openai_provider(c, me)
+        aid = await create_agent(c, me)
+        base = f"/api/agents/{aid}"
+        tid = (await c.post(base + "/threads", headers=me)).json()["thread_id"]
+        source = json.dumps(
+            {
+                "version": "1.0",
+                "createSurface": {
+                    "surfaceId": "counts",
+                    "catalogId": "urn:octop:ui:1",
+                    "components": [
+                        {
+                            "id": "root",
+                            "component": "Table",
+                            "columns": ["count"],
+                            "rows": {"path": "/days"},
+                        }
+                    ],
+                    "dataModel": {"days": [{"count": 20}]},
+                },
+            }
+        )
+        saved = await c.post(
+            "/api/ui-artifacts",
+            headers=me,
+            json={
+                "agent_id": aid,
+                "thread_id": tid,
+                "title": "Counts",
+                "kind": "a2ui",
+                "source": source,
+            },
+        )
+        assert saved.status_code == 201 and saved.json()["can_refresh"]
+        target = "artifact:" + saved.json()["artifact_id"] + ":" + tid
+        spec = {
+            "trigger": "cron:0 9 * * 1",
+            "task_type": "agent",
+            "prompt": "Refresh counts",
+            "session_key": target,
+            "fresh_thread": False,
+            "allow_all": False,
+            "enabled": False,
+        }
+        cron = base + "/cron"
+        created = await c.post(cron, headers=me, json=spec)
+        assert created.status_code == 201, created.text
+        assert created.json()["session_key"] == target
+        job = cron + "/" + created.json()["id"]
+        assert (await c.patch(job, headers=me, json={"allow_all": True})).status_code == 400
+        assert (
+            await c.post(cron, headers=me, json={**spec, "fresh_thread": True})
+        ).status_code == 400
+        assert (
+            await c.post(cron, headers=me, json={**spec, "session_key": target + "bad"})
+        ).status_code == 404

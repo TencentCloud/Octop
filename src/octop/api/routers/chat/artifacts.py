@@ -44,6 +44,7 @@ class ArtifactSummary(BaseModel):
 
 
 class SavedArtifact(ArtifactSummary):
+    can_refresh: bool = False
     versions: list[str] = Field(
         description="Original source followed by up to ten recent revisions."
     )

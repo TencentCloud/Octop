@@ -578,6 +578,7 @@
     "BRIDGE_PEER_FORBIDDEN": "The account you signed in with on the peer does not have Cloud collab permission. This is not limited to admins — grant that account Cloud collab on the peer, or sign in with an account that already has it.",
     "BRIDGE_PEER_CONNECTION_OWNED": "The peer already registered this cloud collab link to another user, so this account cannot take it over. Ask that user to delete it, or sign in with the same peer account. If the address actually points at this Octop, use the peer's real address instead.",
     "CRON_TRIGGER_INVALID": "Invalid cron trigger.",
+    "CRON_REFRESH_INVALID": "Refresh the artifact with the original expert and conversation. Keep approvals enabled.",
     "CRON_ALREADY_RUNNING": "This task is already running on another instance.",
     "SLASH_UNKNOWN": "Unknown slash command.",
     "SLASH_BAD_ARGS": "Invalid arguments.",
@@ -875,6 +876,9 @@
   },
   "channel": {
     "interactive_answer": "Open this conversation in Octop on the web to see the interactive view.",
+    "view_link": "Open the interactive view in Octop\n{url}",
+    "view_rows": "Table with {count} rows",
+    "open_view": "Open interactive view in Octop",
     "tool_hint_start": "🔧 Calling tool: {tool_name}",
     "tool_hint_end": "✅ {tool_name} done",
     "delivery_unbound": "This channel is unbound, so the message cannot be delivered to this direct chat.",

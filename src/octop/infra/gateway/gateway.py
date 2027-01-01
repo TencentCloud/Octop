@@ -946,6 +946,7 @@ class Gateway:
             show_thinking=show_thinking,
             thinking_template=thinking_template,
         )
+        answer = None
         if channel_type != ThreadRegistry.CHANNEL_DASHBOARD:
             answer = ChannelAnswer(
                 resolve_locale(channel_type=channel_type, metadata=subject.metadata)
@@ -954,6 +955,15 @@ class Gateway:
         if not cleaned:
             return
         await manager.push_text(channel_id, subject, cleaned)
+        if answer and answer.chart and channel_type in {"feishu", "telegram", "qq", "weixin"}:
+            from octop.infra.gateway.process.chart_preview import chart_preview
+
+            try:
+                image = await asyncio.to_thread(chart_preview, answer.chart)
+                await manager.push_content(channel_id, subject, [image])
+            except Exception as exc:
+                # The text has already been delivered. A retry would duplicate it.
+                logger.warning("Optional chart push failed (%s)", type(exc).__name__)
 
     async def push_content(
         self,

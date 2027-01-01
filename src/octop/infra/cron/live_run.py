@@ -13,6 +13,7 @@ from typing import Any
 
 from octop.i18n import tr
 from octop.infra.cron.delivery import CronDeliveryCommand
+from octop.infra.cron.refresh import begin_refresh, finish_refresh
 from octop.infra.cron.session_target import pinned_thread_id
 from octop.infra.db.repos.threads import ThreadRow
 from octop.infra.gateway.session_execution import (
@@ -302,6 +303,7 @@ async def _run_agent(
     from octop.infra.history.projection import TurnHistoryTracker
     from octop.infra.utils.turn_failure import log_failed_tool_results
 
+    refresh = await begin_refresh(service._repos, command)
     request = await service._build_agent_request(command, session)
     if command.allow_all:
         stamp_managed_allow_all(service._agent_manager, command.agent_id, request)
@@ -428,6 +430,7 @@ async def _run_agent(
         )
     await service._gateway.push_session_text(session, outbound, title_source=command.prompt)
     await service._notify_best_effort(session, command.agent_id, outbound)
+    await finish_refresh(service._repos, command, refresh, outbound)
     return outbound[:500]
 
 

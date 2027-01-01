@@ -65,10 +65,18 @@ it("compares an older version, keeps the draft on conflict and saves a branch", 
   fireEvent.change(await screen.findByLabelText("genui.version"), {
     target: { value: "0" },
   });
+  expect(screen.getByTitle("genui.latest")).toHaveAttribute("sandbox", "");
+  expect(screen.getByTitle("genui.draft").getAttribute("srcdoc")).toContain(
+    saved.versions[0],
+  );
+  expect(screen.getByText(saved.versions[0])).not.toBeVisible();
+  screen
+    .getAllByText("genui.source", { selector: "summary" })
+    .forEach((el) => fireEvent.click(el));
   expect(screen.getByText(saved.versions[0])).toBeVisible();
   expect(screen.getByText(saved.versions[1])).toBeVisible();
   expect(edit).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByText("genui.save"));
+  fireEvent.click(screen.getByText("genui.restore"));
   expect(await screen.findByRole("alert")).toHaveTextContent("conflict");
   expect(invalidate).toHaveBeenCalledWith({
     queryKey: queryKeys.artifacts.detail(37, "key"),
@@ -136,40 +144,81 @@ it("filters library tabs and only deletes an archived item after confirmation", 
   fireEvent.click(await screen.findByText("genui.delete"));
   await waitFor(() => expect(remove).toHaveBeenCalledWith(archived));
 });
-it("only sends the reviewed source, then offers an explicit comparison after streaming", () => {
-  const draft = {
-    title: "Budget",
-    kind: "artifact" as const,
-    source: "<p>10</p>",
-  };
-  const view = (streaming = false, content = "") => (
-    <GenerativeContext.Provider value={host}>
-      <Panel
-        {...props}
-        draft={draft}
-        messages={content ? [{ id: "new", role: "assistant", content }] : []}
-        streaming={streaming}
-      />
-    </GenerativeContext.Provider>
-  );
-  const { rerender } = render(view(), { wrapper: createQueryWrapper() });
-  fireEvent.change(screen.getByLabelText("genui.modify"), {
-    target: { value: "Double it" },
-  });
-  fireEvent.click(screen.getByText("genui.reviewEdit"));
-  expect(host.review).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByText("genui.send"));
-  expect(host.review).toHaveBeenCalledWith(
-    expect.stringContaining(draft.source),
-  );
-  const response = "```octop-artifact Budget\n<p>20</p>\n```";
-  rerender(view(true, response));
-  expect(screen.queryByText("genui.proposal")).toBeNull();
-  rerender(view(false, response));
-  fireEvent.click(screen.getByText("genui.proposal"));
-  expect(screen.getByText("<p>20</p>")).toBeVisible();
-  expect(screen.getByText("<p>10</p>")).toBeVisible();
-});
+it.each([true, false])(
+  "keeps the current draft until the expert revision is accepted (accept=%s)",
+  (accept) => {
+    const draft = {
+      title: "Budget",
+      kind: "artifact" as const,
+      source: "<p>10</p>",
+    };
+    const view = (
+      streaming = false,
+      content = "",
+      sent = host.review.mock.calls[0]?.[0],
+    ) => (
+      <GenerativeContext.Provider value={host}>
+        <Panel
+          {...props}
+          draft={draft}
+          messages={
+            content
+              ? [
+                  { id: "request", role: "user", content: sent },
+                  { id: "new", role: "assistant", content },
+                ]
+              : []
+          }
+          streaming={streaming}
+        />
+      </GenerativeContext.Provider>
+    );
+    const { rerender } = render(view(), { wrapper: createQueryWrapper() });
+    fireEvent.change(screen.getByLabelText("genui.modify"), {
+      target: { value: "Double it" },
+    });
+    fireEvent.click(screen.getByText("genui.reviewEdit"));
+    expect(screen.getByText("genui.sendHtmlHint")).toBeVisible();
+    expect(screen.getByText(/<p>10<\/p>/)).not.toBeVisible();
+    fireEvent.click(screen.getByText("genui.requestDetails"));
+    expect(screen.getByText(/<p>10<\/p>/)).toBeVisible();
+    expect(host.review).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("genui.send"));
+    expect(host.review).toHaveBeenCalledWith(
+      expect.stringContaining(draft.source),
+    );
+    const response = "```octop-artifact Budget\n<p>20</p>\n```";
+    rerender(view(false, response, "Show another report"));
+    expect(screen.queryByText("genui.proposal")).toBeNull();
+    rerender(view(true, response));
+    expect(screen.queryByText("genui.proposal")).toBeNull();
+    fireEvent.click(screen.getByText("genui.source"));
+    fireEvent.change(screen.getByLabelText("genui.source"), {
+      target: { value: "<p>12</p>" },
+    });
+    rerender(view(false, response));
+    fireEvent.click(screen.getByText("genui.proposal"));
+    expect(screen.getByTitle("genui.draft").getAttribute("srcdoc")).toContain(
+      "<p>12</p>",
+    );
+    expect(
+      screen.getByTitle("genui.suggestion").getAttribute("srcdoc"),
+    ).toContain("<p>20</p>");
+    expect(screen.getByTitle("genui.suggestion")).toHaveAttribute(
+      "sandbox",
+      "",
+    );
+    expect(screen.queryByText("genui.saveLibrary")).toBeNull();
+    fireEvent.click(
+      screen.getByText(accept ? "genui.applyRevision" : "genui.keepDraft"),
+    );
+    fireEvent.click(screen.getByText("genui.source"));
+    expect(screen.getByLabelText("genui.source")).toHaveValue(
+      accept ? "<p>20</p>" : "<p>12</p>",
+    );
+    expect(host.review).toHaveBeenCalledTimes(1);
+  },
+);
 it("only persists current field values on explicit save", async () => {
   const draft = {
     title: "Inspection",
@@ -188,6 +237,14 @@ it("only persists current field values on explicit save", async () => {
   fireEvent.change(screen.getByLabelText("Lot"), {
     target: { value: "AA-12" },
   });
+  fireEvent.click(screen.getByText("genui.compare"));
+  const fields = screen.getAllByLabelText("Lot");
+  expect(fields).toHaveLength(2);
+  expect(fields[0]).not.toHaveValue("AA-12");
+  expect(fields[1]).toHaveValue("AA-12");
+  expect(fields[1]).toBeDisabled();
+  fireEvent.click(screen.getByText("genui.preview"));
+  expect(screen.getByLabelText("Lot")).toHaveValue("AA-12");
   expect(save).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText("genui.saveLibrary"));
   await screen.findByText("genui.saved");

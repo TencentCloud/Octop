@@ -179,7 +179,7 @@ export function jobToFormValues(
     ),
     session_key:
       typeof meta.octop_session_key === "string" &&
-      !pinnedThreadId(meta.octop_session_key)
+      !meta.octop_session_key.startsWith(THREAD_TARGET_PREFIX)
         ? meta.octop_session_key
         : null,
     mcp_servers: Array.isArray(meta.octop_mcp_servers)
@@ -230,6 +230,7 @@ function sessionTargetFromKey(sessionKey: string): string {
 
 /** Channel key, ``latest``, or ``thread:{id}``. Fresh runs drop a history pin. */
 function sessionKeyFromForm(values: CronJobFormValues): string | null {
+  if (values.session_key?.startsWith("artifact:")) return values.session_key;
   const kept =
     typeof values.session_key === "string" &&
     values.session_key &&

@@ -9,7 +9,7 @@ from contextlib import aclosing
 from typing import Any
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, model_validator
 
@@ -17,11 +17,20 @@ from octop.api.common.agent import assert_agent_access
 from octop.api.deps import current_user, get_server
 from octop.api.routers.chat.models import ChatTurnBody
 from octop.api.routers.chat.sse import dumps_ws_frame
+from octop.api.routers.chat.surface_events import (
+    Activities,
+    SurfaceAction,
+    Surfaces,
+    replay,
+)
 from octop.api.routers.chat.turn import build_dashboard_inbound, prepare_dashboard_turn
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.media.tool_media import note_live_tool_call, select_turn_tool_results
+from octop.infra.gateway.process.interactive_answers import ChannelAnswer, restore_surfaces
+from octop.infra.gateway.process.interactive_views import View
 from octop.infra.gateway.threads import ThreadRegistry
 from octop.infra.gateway.ws import WS_CHANNEL_ID
+from octop.infra.utils.locale import DEFAULT_LOCALE, Locale, resolve_request_locale
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -58,13 +67,36 @@ class RunAgentInput(BaseModel):
     )
     runId: str = Field(min_length=1, max_length=256)
     messages: list[AgentMessage] = Field(
-        min_length=1, description="Only the final user text starts a turn. Octop owns history."
+        description="Only the final user text starts a turn. Use [] for a2uiAction. Octop owns history."
+    )
+    forwardedProps: Any = Field(
+        default=None,
+        description="Set a2ui to true for activity events, or octopViews for separate octop.view events.",
     )
     tools: list[Any] = Field(default_factory=list, max_length=0)
     resume: list[Any] | None = Field(default=None, max_length=0)
 
+    @property
+    def activities(self) -> bool:
+        return isinstance(self.forwardedProps, dict) and self.forwardedProps.get("a2ui") is True
+
+    @property
+    def action(self) -> SurfaceAction | None:
+        if self.activities and "a2uiAction" in self.forwardedProps:
+            props = self.forwardedProps["a2uiAction"]
+            return SurfaceAction.model_validate(
+                props.get("userAction") if isinstance(props, dict) else None
+            )
+        return None
+
     @model_validator(mode="after")
     def user_turn(self) -> RunAgentInput:
+        if self.action:
+            if self.messages:
+                raise ValueError("Use an empty message list for an action")
+            return self
+        if not self.messages:
+            raise ValueError("A user message is required")
         last = self.messages[-1]
         if (
             last.role != "user"
@@ -76,8 +108,79 @@ class RunAgentInput(BaseModel):
 
 
 async def events(
-    body: RunAgentInput, chunks: AsyncIterator[dict[str, Any]]
+    body: RunAgentInput,
+    chunks: AsyncIterator[dict[str, Any]],
+    *,
+    locale: Locale = DEFAULT_LOCALE,
+    surfaces: Surfaces | None = None,
 ) -> AsyncIterator[dict[str, Any]]:
+    """Opt-in clients receive completed views separately from assistant prose."""
+    structured = (
+        isinstance(body.forwardedProps, dict) and body.forwardedProps.get("octopViews") is True
+    )
+    views: list[View] = []
+    activities = Activities(surfaces if surfaces is not None else {}) if body.activities else None
+
+    def receive(view: View) -> None:
+        if activities and view.kind == "a2ui":
+            activities.complete(view)
+        else:
+            views.append(view)
+
+    answer = (
+        ChannelAnswer(
+            locale,
+            on_view=receive,
+            surfaces=activities.surfaces if activities else None,
+            on_operation=activities.line if activities else None,
+            on_invalid=activities.invalid if activities else None,
+        )
+        if structured or activities
+        else None
+    )
+    async with aclosing(_run_events(body, chunks)) as stream:
+        async for event in stream:
+            if answer and event["type"] == "TEXT_MESSAGE_CONTENT":
+                if delta := answer.feed(event["delta"]):
+                    yield {**event, "delta": delta}
+                if activities:
+                    for item in activities.pending:
+                        yield item
+                    activities.pending.clear()
+                continue
+            if answer and event["type"] == "TEXT_MESSAGE_END":
+                mid = event["messageId"]
+                if tail := answer.finish():
+                    yield {"type": "TEXT_MESSAGE_CONTENT", "messageId": mid, "delta": tail}
+                if activities:
+                    for item in activities.pending:
+                        yield item
+                    activities.pending.clear()
+                yield event
+                for index, view in enumerate(views):
+                    yield {
+                        "type": "CUSTOM",
+                        "name": "octop.view",
+                        "value": {
+                            "messageId": mid,
+                            "index": index,
+                            "kind": view.kind,
+                            "title": view.title,
+                            "summary": view.summary,
+                            "data": view.data,
+                        },
+                    }
+                views.clear()
+                continue
+            yield event
+            if activities and event["type"] == "RUN_STARTED":
+                for item in replay(activities.surfaces):
+                    yield item
+
+
+async def _run_events(
+    body: RunAgentInput, chunks: AsyncIterator[dict[str, Any]]
+) -> AsyncGenerator[dict[str, Any]]:
     run = {"threadId": body.threadId, "runId": body.runId}
     yield {"type": "RUN_STARTED", "protocolVersion": "1.0", **run}
     live: set[str] = set()
@@ -167,6 +270,42 @@ async def events(
     yield {"type": "RUN_FINISHED", **run}
 
 
+def _thread_surfaces(
+    server: Any, agent_id: str, thread_id: str, user: Any, locale: Locale, include_views: bool
+) -> Surfaces:
+    assert_agent_access(server, agent_id, user)
+    row = server.app_runtime.gateway.thread_registry.get_thread(thread_id)
+    if (
+        not row
+        or row.user_id != user.id
+        or row.agent_id != agent_id
+        or row.channel_type != ThreadRegistry.CHANNEL_DASHBOARD
+    ):
+        raise OctopError(ErrorCode.NOT_FOUND, "Thread not found")
+    return (
+        restore_surfaces(server.services.thread_message_repo, thread_id, locale)
+        if include_views
+        else {}
+    )
+
+
+@router.get(
+    "/agents/{agent_id}/ag-ui/threads/{thread_id}",
+    summary="Recover recent A2UI activities without starting a run",
+)
+async def recover_activities(
+    agent_id: str,
+    thread_id: str,
+    request: Request,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> list[dict[str, Any]]:
+    surfaces = await asyncio.to_thread(
+        _thread_surfaces, server, agent_id, thread_id, user, resolve_request_locale(request), True
+    )
+    return replay(surfaces)
+
+
 @router.post(
     "/agents/{agent_id}/ag-ui",
     summary="Stream an AG-UI expert run",
@@ -177,24 +316,20 @@ async def events(
 async def run_agent(
     agent_id: str,
     body: RunAgentInput,
+    request: Request,
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> StreamingResponse:
     gateway = server.app_runtime.gateway
 
-    def check_access() -> None:
-        assert_agent_access(server, agent_id, user)
-        row = gateway.thread_registry.get_thread(body.threadId)
-        if (
-            not row
-            or row.user_id != user.id
-            or row.agent_id != agent_id
-            or row.channel_type != ThreadRegistry.CHANNEL_DASHBOARD
-        ):
-            raise OctopError(ErrorCode.NOT_FOUND, "Thread not found")
+    locale = resolve_request_locale(request)
 
-    await asyncio.to_thread(check_access)
-    turn = ChatTurnBody(text=str(body.messages[-1].content), thread_id=body.threadId)
+    surfaces = await asyncio.to_thread(
+        _thread_surfaces, server, agent_id, body.threadId, user, locale, body.activities
+    )
+    action = body.action
+    prompt = action.as_text(surfaces) if action else str(body.messages[-1].content)
+    turn = ChatTurnBody(text=prompt, thread_id=body.threadId)
     prepared = await prepare_dashboard_turn(server, agent_id=agent_id, user=user, turn=turn)
     inbound = build_dashboard_inbound(
         agent_id=agent_id,
@@ -238,7 +373,8 @@ async def run_agent(
 
         task = asyncio.create_task(run())
         try:
-            async with aclosing(_sse_stream(events(body, receive()))) as frames:
+            output = events(body, receive(), locale=locale, surfaces=surfaces)
+            async with aclosing(_sse_stream(output)) as frames:
                 async for frame in frames:
                     yield frame
         finally:

@@ -6,7 +6,8 @@ import type { UserContentProps } from "./index";
 import type { Message } from "./Workspace";
 import { GenerativeContext } from "./Context";
 import { splitViews } from "./blocks";
-import { decodeSurface, lookup, surfaceHeading, type Surface } from "./surface";
+import { lookup, surfaceHeading, type Surface } from "./surface";
+import { resolveRevision } from "./revisions";
 
 const submission = z.strictObject({
   version: z.literal("1.0"),
@@ -14,7 +15,7 @@ const submission = z.strictObject({
     name: z.string(),
     surfaceId: z.string(),
     sourceComponentId: z.string(),
-    timestamp: z.iso.datetime(),
+    timestamp: z.iso.datetime({ offset: true }).optional(),
     context: z.record(z.string(), z.unknown()),
   }),
 });
@@ -30,13 +31,19 @@ function findSubmission(
   if (index < 1) return;
   try {
     const { action } = submission.parse(JSON.parse(content));
-    for (let i = index - 1; i >= 0; i--) {
-      const message = messages[i];
+    const prior = messages.slice(Math.max(0, index - 25), index);
+    for (let i = prior.length - 1; i >= 0; i--) {
+      const message = prior[i];
       if (message.role !== "assistant" || !message.content.includes("a2ui"))
         continue;
       for (const block of splitViews(message.content, false)) {
         if (block.kind !== "a2ui") continue;
-        const surface = decodeSurface(block.source, false, true);
+        const surface = resolveRevision(
+          block.source,
+          false,
+          prior,
+          message.id,
+        ).surface;
         if (surface?.id !== action.surfaceId) continue;
         const button = surface.nodes.get(action.sourceComponentId);
         if (
@@ -102,6 +109,7 @@ export function FormSummary({
             (n) =>
               "value" in n &&
               typeof n.value === "object" &&
+              "path" in n.value &&
               n.value.path === binding.path &&
               "label" in n,
           )

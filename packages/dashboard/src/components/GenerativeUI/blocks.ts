@@ -36,13 +36,13 @@ export function splitViews(content: string, streaming: boolean): Block[] {
     start = end;
   }
   const lines =
-    /^ {0,3}(?:(\x60{3,}|~{3,})([^\n]*)|<octop-artifact((?:[ \t]+[\w:-]+[ \t]*=[ \t]*(?:"[^"\n]*"|'[^'\n]*'))*)[ \t]*>)/gm;
+    /^ {0,3}(?:(\x60{3,}|~{3,})([^\n]*)|<octop-artifact(?:((?:[ \t]+[\w:-]+[ \t]*=[ \t]*(?:"[^"\n]*"|'[^'\n]*'))*)|[ \t]+([^<>=\r\n"']{1,120}))[ \t]*>)/gm;
   let line: RegExpExecArray | null;
   while ((line = lines.exec(content))) {
     const marker = line[1];
     if (!marker) {
       if (open) continue;
-      const title = taggedTitle(line[3]);
+      const title = line[4]?.trim() ?? taggedTitle(line[3]);
       if (title === undefined) continue;
       const close = /<\/octop-artifact>/g;
       close.lastIndex = lines.lastIndex;

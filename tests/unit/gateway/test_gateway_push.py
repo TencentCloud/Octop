@@ -158,6 +158,29 @@ async def test_push_text_formats_thinking_when_enabled(gateway: Gateway) -> None
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("fail_image", [False, True])
+async def test_proactive_chart_keeps_summary_without_link_or_retry(
+    gateway: Gateway, fail_image: bool
+) -> None:
+    manager = gateway._channel_manager
+    manager.push_content = AsyncMock(
+        side_effect=RuntimeError("unavailable") if fail_image else None
+    )
+    subject = ChannelSubject(subject_id="reader", chat_type="direct", metadata={})
+    report = (
+        'Weekly counts\n```a2ui\n{"version":"1.0","createSurface":{"surfaceId":"counts",'
+        '"catalogId":"urn:octop:ui:1","components":[{"id":"root","component":"Chart",'
+        '"kind":"bar","x":"day","y":"count","rows":[{"day":"Mon","count":5}]}]}}\n```'
+    )
+    await gateway.push_text("telegram", "ch-1", subject, report)
+    manager.push_text.assert_awaited_once()
+    text = manager.push_text.await_args.args[2]
+    assert "Weekly counts" in text and "createSurface" not in text and "/session/" not in text
+    manager.push_content.assert_awaited_once()
+    assert manager.push_content.await_args.args[2][0].mime_type == "image/png"
+
+
+@pytest.mark.asyncio
 async def test_push_text_delegates_to_channel_manager(gateway: Gateway) -> None:
     subject = ChannelSubject(subject_id="ou_1", chat_type="dm", metadata={})
 

@@ -11,6 +11,7 @@ import { filterRecords } from "./spreadsheet";
 import { snapshot, surfaceHeading, timelineItems, maxSource } from "./surface";
 import { OpenWorkspace } from "./Context";
 import { Chart } from "./Chart";
+import { Visuals } from "./Visuals";
 
 const field = "flex min-w-0 flex-col gap-1 text-sm font-medium";
 const input =
@@ -26,17 +27,33 @@ export function SurfaceView({
 }) {
   const { t } = useTranslation();
   const host = useContext(GenerativeContext);
-  const [model, change] = useState(surface.model);
+  // Apply local edits over the latest server snapshot. A patch can replace
+  // unrelated data without resetting a partially completed form.
+  const [edits, change] = useState<Map<string, unknown>>(() => new Map());
+  let model = surface.model;
+  for (const [path, value] of edits) {
+    try {
+      model = put(model, path, value);
+    } catch {
+      /* A removed row can no longer be edited. */
+    }
+  }
   const open = useContext(OpenWorkspace);
   const [error, fail] = useState(false);
+  const [checking, validate] = useState(false);
   const [filters, filter] = useState<
     Record<string, { query: string; columns: string[] }>
   >({});
   const [tabs, selectTab] = useState<Record<string, number>>({});
-  const [pending, review] = useState<{
+  const [confirmation, review] = useState<{
     action: Action;
     wire: string;
+    basis: string;
   } | null>(null);
+  const pending =
+    confirmation && confirmation.basis === snapshot(surface, model)
+      ? confirmation
+      : null;
   const hasAction = Array.from(surface.nodes.values()).some(
     (n) => n.component === "Button",
   );
@@ -65,7 +82,7 @@ export function SurfaceView({
         fail(true);
         return;
       }
-      change(next);
+      change(new Map(edits).set(path, value));
       fail(false);
     } catch {
       fail(true);
@@ -73,11 +90,54 @@ export function SurfaceView({
     }
     onDraft?.(source);
   };
+  function issue(node: NonNullable<ReturnType<typeof surface.nodes.get>>) {
+    if (!("value" in node)) return false;
+    const v = read(node.value);
+    const empty = Array.isArray(v)
+      ? !v.length
+      : typeof v === "string"
+        ? !v.trim()
+        : v == null || v === false;
+    if (empty) return "required" in node && node.required === true;
+    if (node.component !== "TextField") return false;
+    return node.format === "email"
+      ? !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v))
+      : node.format === "number" && !Number.isFinite(Number(v));
+  }
+  function shown(node: NonNullable<ReturnType<typeof surface.nodes.get>>) {
+    return (
+      !node.visibleWhen ||
+      read(node.visibleWhen.value) === node.visibleWhen.equals
+    );
+  }
+  function invalidFields() {
+    const found: string[] = [];
+    function visit(key: string) {
+      const n = surface.nodes.get(key);
+      if (!n || !shown(n)) return;
+      if (issue(n) && "label" in n) found.push(label(n.label));
+      if ("children" in n) n.children.forEach(visit);
+      if ("child" in n) visit(n.child);
+      if ("tabs" in n) n.tabs.forEach((tab) => visit(tab.child));
+    }
+    visit("root");
+    return found;
+  }
+  const invalid = checking ? invalidFields() : [];
   function render(id: string): ReactNode {
     const node = surface.nodes.get(id);
     if (!node)
       return <div className="h-5 motion-safe:animate-pulse rounded bg-muted" />;
+    if (!shown(node)) return null;
     switch (node.component) {
+      case "Calendar":
+      case "Kanban":
+      case "Gantt":
+      case "Map":
+      case "Graph":
+      case "Tree":
+      case "Repeater":
+        return <Visuals kind={node.component} data={rows(read(node.rows))} />;
       case "Column":
       case "List":
       case "Row":
@@ -198,6 +258,28 @@ export function SurfaceView({
               ))}
             </div>
             {render((node.tabs[active] ?? node.tabs[0]).child)}
+            {node.steps && (
+              <div className="flex items-center justify-between gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={active === 0}
+                  onClick={() => selectTab({ ...tabs, [id]: active - 1 })}
+                >
+                  {t("genui.backStep")}
+                </Button>
+                <span className="text-xs text-muted-foreground">
+                  {active + 1} / {node.tabs.length}
+                </span>
+                <Button
+                  size="sm"
+                  disabled={active + 1 >= node.tabs.length}
+                  onClick={() => selectTab({ ...tabs, [id]: active + 1 })}
+                >
+                  {t("genui.nextStep")}
+                </Button>
+              </div>
+            )}
           </div>
         );
       }
@@ -229,6 +311,13 @@ export function SurfaceView({
             <input
               className={input}
               type={valid ? type : "text"}
+              aria-required={node.required}
+              aria-invalid={checking && issue(node)}
+              inputMode={
+                node.component === "TextField" && node.format === "number"
+                  ? "decimal"
+                  : undefined
+              }
               maxLength={4096}
               value={valid ? normalized : value}
               onChange={(e) => bind(node.value.path, e.target.value)}
@@ -348,6 +437,8 @@ export function SurfaceView({
             type="button"
             disabled={!host?.review || partial || surface.degraded}
             onClick={() => {
+              validate(true);
+              if (invalidFields().length) return;
               const context = Object.fromEntries(
                 Object.entries(event.context ?? {}).map(([k, v]) => [
                   k,
@@ -364,6 +455,7 @@ export function SurfaceView({
               review({
                 action,
                 wire: JSON.stringify({ version: "1.0", action }),
+                basis: snapshot(surface, model),
               });
             }}
           >
@@ -383,6 +475,16 @@ export function SurfaceView({
         </div>
       )}
       {error && <div role="alert">{t("genui.tooLarge")}</div>}
+      {!!invalid.length && (
+        <p
+          role="alert"
+          className="rounded-md bg-destructive/10 p-2 text-destructive"
+        >
+          {t("genui.checkFields", {
+            fields: invalid.join(t("genui.separator")),
+          })}
+        </p>
+      )}
       <fieldset
         hidden={!!pending}
         className="m-0 min-w-0 border-0 p-0"

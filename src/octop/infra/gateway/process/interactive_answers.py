@@ -2,18 +2,21 @@
 
 from __future__ import annotations
 
+import json
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from typing import Any
 
 from octop.i18n import tr
+from octop.infra.gateway.process.interactive_views import MAX_SOURCE, Chart, View, read_view
 from octop.infra.utils.locale import Locale
 from octop.infra.utils.stream_close import close_event_stream
 
 _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 _MAY_OPEN = re.compile(r"^ {0,3}(?:[`~<]|$)")
 _TAG = re.compile(
-    r"""^ {0,3}<octop-artifact((?:[ \t]+[\w:-]+[ \t]*=[ \t]*(?:"[^"]*"|'[^']*'))*)[ \t]*>"""
+    r"""^ {0,3}<octop-artifact(?:((?:[ \t]+[\w:-]+[ \t]*=[ \t]*(?:"[^"]*"|'[^']*'))*)"""
+    r"""|[ \t]+([^<>=\r\n"']{1,120}))[ \t]*>"""
 )
 _ATTRIBUTE = re.compile(r"""([\w:-]+)\s*=\s*("[^"]*"|'[^']*')""")
 _END_TAG = "</octop-artifact>"
@@ -22,8 +25,30 @@ _END_TAG = "</octop-artifact>"
 class ChannelAnswer:
     """Filter before sending deltas. The history tracker keeps the original chunks."""
 
-    def __init__(self, locale: Locale) -> None:
+    def __init__(
+        self,
+        locale: Locale,
+        *,
+        link: str = "",
+        on_view: Callable[[View], None] | None = None,
+        native_link: bool = False,
+        on_operation: Callable[[str], None] | None = None,
+        surfaces: dict[str, dict[str, Any]] | None = None,
+        on_invalid: Callable[[], None] | None = None,
+    ) -> None:
         self._locale = locale
+        self._link = link
+        self._on_view = on_view
+        self._on_operation = on_operation
+        self._surfaces = surfaces
+        self._on_invalid = on_invalid
+        self._native_link = native_link
+        self.pending_link = ""
+        self.chart: Chart | None = None
+        self._prose = False
+        self._kind = self._title = ""
+        self._body: list[str] = []
+        self._budget = MAX_SOURCE
         self._pending: list[str] = []
         self._plain = False
         self._marker = ""
@@ -47,6 +72,8 @@ class ChannelAnswer:
                 and not self._hidden
                 and (self._plain or not _MAY_OPEN.match(part))
             ):
+                if part.strip():
+                    self._prose = True
                 out.append(part + ("\n" if complete else ""))
                 self._plain = not complete
             else:
@@ -58,17 +85,61 @@ class ChannelAnswer:
     def finish(self) -> str:
         """End one assistant message, keeping the notification scoped to the turn."""
         tail = self._line("") if self._pending else ""
+        if self._hidden:
+            tail += self._fallback("")
+        self._body.clear()
         self._plain = self._hidden = False
+        self._prose = False
         self._marker = ""
         return tail
 
-    def _tag_body(self, line: str, newline: str) -> str:
-        _, end, after = line.partition(_END_TAG)
-        if not end:
+    def _notice(self, summary: str, newline: str) -> str:
+        if self._notified or self._on_view:
             return ""
+        self._notified = True
+        hint = tr("channel.interactive_answer", self._locale)
+        if self._link:
+            hint = tr("channel.view_link", self._locale, url=self._link)
+            if self._native_link:
+                self.pending_link = self._link
+                return summary + newline if summary and not self._prose else ""
+        return (summary + "\n" if summary and not self._prose else "") + hint + newline
+
+    def _capture(self, text: str) -> None:
+        self._budget -= len(text)
+        if self._budget >= 0:
+            self._body.append(text)
+
+    def _fallback(self, newline: str) -> str:
+        if self._on_invalid:
+            self._on_invalid()
+        if self._on_view:
+            return tr("channel.interactive_answer", self._locale) + newline
+        return self._notice("", newline)
+
+    def _close(self, newline: str) -> str:
         self._marker = ""
         self._hidden = False
-        return after.lstrip() + newline if after.strip() else ""
+        view = None
+        if self._budget >= 0:
+            view = read_view(
+                self._kind, self._title, "".join(self._body), self._locale, surfaces=self._surfaces
+            )
+        self._body.clear()
+        if not view:
+            return self._fallback(newline)
+        self.chart = self.chart or view.chart
+        if self._on_view:
+            self._on_view(view)
+        return self._notice(view.summary, newline)
+
+    def _tag_body(self, line: str, newline: str) -> str:
+        body, end, after = line.partition(_END_TAG)
+        self._capture(body if end else body + newline)
+        if not end:
+            return ""
+        tail = after.lstrip() + newline if after.strip() else ""
+        return self._close("\n" if tail else newline) + tail
 
     def _line(self, newline: str) -> str:
         line = "".join(self._pending)
@@ -79,34 +150,68 @@ class ChannelAnswer:
 
         fence = _FENCE.match(line)
         if self._marker:
-            visible = not self._hidden
             if fence and fence[1].startswith(self._marker) and not fence[2].strip():
+                if self._hidden:
+                    return self._close("\n")
                 self._marker = ""
-                self._hidden = False
-            return original if visible else ""
+            if self._hidden:
+                self._capture(original)
+                if self._kind == "a2ui" and self._on_operation and self._budget >= 0:
+                    self._on_operation(line)
+                return ""
+            return original
 
-        after = ""
         if fence:
             self._marker = fence[1]
             info = fence[2].split(maxsplit=1)
             if not info or info[0].lower() not in ("a2ui", "octop-artifact"):
+                self._prose = True
                 return original
+            self._kind = "a2ui" if info[0].lower() == "a2ui" else "artifact"
+            self._title = info[1] if len(info) > 1 else ""
         elif tag := _TAG.match(line):
-            if any(
-                key == "type" and value[1:-1] != "text/html"
-                for key, value in _ATTRIBUTE.findall(tag[1])
-            ):
-                return original
+            self._kind, self._title = "artifact", (tag[2] or "").strip()
+            for key, value in _ATTRIBUTE.findall(tag[1] or ""):
+                if key == "type" and value[1:-1] != "text/html":
+                    self._prose = True
+                    return original
+                if key == "title":
+                    self._title = value[1:-1]
             self._marker = _END_TAG
-            after = self._tag_body(line[tag.end() :], newline)
+            self._hidden = True
+            return self._tag_body(line[tag.end() :], newline)
         else:
+            self._prose |= bool(line.strip())
             return original
 
-        self._hidden = bool(self._marker)
-        if self._notified:
-            return after
-        self._notified = True
-        return tr("channel.interactive_answer", self._locale) + ("\n" if after else newline) + after
+        self._hidden = True
+        return self._notice("", newline) if self._prose else ""
+
+
+def restore_surfaces(repo: Any, thread_id: str, locale: Locale) -> dict[str, dict[str, Any]]:
+    """Replay bounded assistant output only, never client history or tool results."""
+    surfaces: dict[str, dict[str, Any]] = {}
+    recent = repo.recent_json(thread_id, roles=["ai", "assistant"], limit=24)
+    for raw in reversed(recent):
+        if len(raw) > MAX_SOURCE * 4 or "a2ui" not in raw.lower():
+            continue
+        try:
+            content = json.loads(raw)["data"]["content"]
+        except (KeyError, ValueError, TypeError, RecursionError):
+            continue
+        if isinstance(content, list):
+            content = "".join(
+                part["text"]
+                for part in content
+                if isinstance(part, dict)
+                and part.get("type") == "text"
+                and isinstance(part.get("text"), str)
+            )
+        if isinstance(content, str):
+            answer = ChannelAnswer(locale, surfaces=surfaces)
+            answer.feed(content)
+            answer.finish()
+    return surfaces
 
 
 async def text_channel_chunks(

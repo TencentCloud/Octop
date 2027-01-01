@@ -62,6 +62,8 @@ export function AssistantContent(props: MarkdownProps) {
           <Suspense key={i} fallback={<Waiting />}>
             <View
               kind={b.kind}
+              messageId={props.streamId}
+              streaming={props.isStreaming}
               data={
                 b.partial && !props.isStreaming
                   ? undefined

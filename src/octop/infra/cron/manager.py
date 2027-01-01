@@ -22,6 +22,7 @@ from octop.infra.connectors.gateway.adapters.agently_cli import read_auth_status
 from octop.infra.connectors.gateway.agently_watch import AgentlyWatchManager
 from octop.infra.cron.delivery import CronDeliveryService
 from octop.infra.cron.job import CronJob
+from octop.infra.cron.refresh import refresh_target, validate_refresh_policy
 from octop.infra.cron.session_target import LATEST_TARGET, pinned_thread_id
 from octop.infra.cron.trigger import (
     ONE_SHOT_MISFIRE_GRACE_SECONDS,
@@ -211,6 +212,7 @@ class CronManager:
             script_source=spec.script_source,
             script_path=spec.script_path,
         )
+        validate_refresh_policy(session_key, task.task_type, task.allow_all, spec.fresh_thread)
         if task.task_type == "script":
             assert_cron_script_allowed(
                 self._repos,
@@ -380,6 +382,12 @@ class CronManager:
                 raw = model if isinstance(model, str) else None
                 repo_kwargs["model"] = (raw or "").strip() or None
             effective_task_type = repo_kwargs.get("task_type", existing.task_type)
+            validate_refresh_policy(
+                session_key or existing.session_key,
+                effective_task_type,
+                bool(repo_kwargs.get("allow_all", existing.allow_all)),
+                bool(existing.fresh_thread if fresh_thread is None else fresh_thread),
+            )
             disabling_only = enabled_bool is False and not task_touched
             if effective_task_type == "script" and not disabling_only:
                 assert_cron_script_allowed(
@@ -769,6 +777,11 @@ class CronManager:
         follows that channel's most recent conversation unless a thread is pinned.
         """
         text = (raw or "").strip()
+        if text.startswith("artifact:"):
+            try:
+                await asyncio.to_thread(refresh_target, self._repos, user_id, agent_id, text)
+            except ValueError as exc:
+                raise OctopError(ErrorCode.NOT_FOUND, "Refresh target unavailable") from exc
         pinned = pinned_thread_id(text)
         if pinned:
             row = self._gateway.thread_registry.get_thread(pinned)

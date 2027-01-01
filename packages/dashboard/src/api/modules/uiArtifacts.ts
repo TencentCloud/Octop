@@ -10,7 +10,10 @@ export type ArtifactSummary = {
   revision: number;
   updated_at: number;
 };
-export type SavedArtifact = ArtifactSummary & { versions: string[] };
+export type SavedArtifact = ArtifactSummary & {
+  versions: string[];
+  can_refresh?: boolean;
+};
 const path = "/ui-artifacts";
 const url = (key: string) => path + "/" + encodeURIComponent(key);
 export const library = {
