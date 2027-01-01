@@ -45,6 +45,8 @@ export interface OctopAgent extends AgentRuntimeApiFields {
   default_model: string | null;
   system_prompt: string | null;
   template_name: string | null;
+  /** Published expert template id when installed from an instance-published snapshot. */
+  published_expert_id?: string | null;
   state: "running" | "stopped" | "failed" | "starting" | "stopping" | string;
   last_error: string | null;
   icon: string | null;

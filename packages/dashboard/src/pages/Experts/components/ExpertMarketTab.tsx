@@ -41,6 +41,7 @@ const EMPTY_HINT_CLASS =
 interface ExpertMarketTabProps {
   lang: "zh" | "en";
   installedExpertIds: Set<string>;
+  installedPublishedIds?: Set<string>;
   onRequestCreate: (expert: MarketExpert) => void;
   publishedExperts: PublishedExpert[];
   publishedLoading: boolean;
@@ -55,6 +56,7 @@ const SOURCE_PUBLISHED = "published";
 export default function ExpertMarketTab({
   lang,
   installedExpertIds,
+  installedPublishedIds,
   onRequestCreate,
   publishedExperts,
   publishedLoading,
@@ -223,6 +225,7 @@ export default function ExpertMarketTab({
           <PublishedExpertCard
             key={expert.id}
             expert={expert}
+            installed={installedPublishedIds?.has(expert.id) ?? false}
             onInstall={onInstallPublished}
             onDeleted={onPublishedChanged}
           />
