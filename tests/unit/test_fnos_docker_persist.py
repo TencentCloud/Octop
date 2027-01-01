@@ -351,6 +351,7 @@ def test_fnos_docker_scripts_bash_syntax() -> None:
         FNOS_NATIVE / "cmd" / "install_init",
         FNOS_NATIVE / "cmd" / "install_callback",
         FNOS_NATIVE / "app" / "bin" / "octop",
+        FNOS_NATIVE / "app" / "bin" / "octop-cli",
     ]
     subprocess.check_call(["bash", "-n", *[str(p) for p in scripts]])
 
@@ -621,3 +622,98 @@ octop_validate_optional_password_change 'GoodPass1' 'GoodPass2' && exit 13
 octop_validate_optional_password_change 'GoodPass1' 'GoodPass1' || exit 14
 """
     subprocess.check_call(["bash", "-c", script])
+
+
+@posix_only
+def test_fnos_native_cli_resolves_symlink_payload_and_data_dir(tmp_path: Path) -> None:
+    appcenter = tmp_path / "vol1" / "@appcenter" / "octop-native"
+    bindir = appcenter / "bin"
+    site_packages = appcenter / "site-packages"
+    cmd_dir = tmp_path / "vol1" / "@appcenter" / "cmd"
+    share_dir = tmp_path / "vol1" / "@appcenter" / "shares" / "octop-native" / "data"
+    pkgvar = tmp_path / "pkgvar"
+    local_bin = tmp_path / "usr_local_bin"
+    for d in (bindir, site_packages / "octop" / "cli", cmd_dir, share_dir, pkgvar, local_bin):
+        d.mkdir(parents=True)
+
+    wrapper = bindir / "octop-cli"
+    wrapper.write_text((FNOS_NATIVE / "app" / "bin" / "octop-cli").read_text(encoding="utf-8"))
+    wrapper.chmod(0o755)
+    symlink = local_bin / "octop"
+    symlink.symlink_to(wrapper)
+
+    fake_py = tmp_path / "fake_py.sh"
+    fake_py.write_text(
+        f'#!/bin/bash\nexec "{os.fspath(Path(subprocess.check_output(["which", "python3"], text=True).strip()))}" "$@"\n',
+        encoding="utf-8",
+    )
+    fake_py.chmod(0o755)
+
+    (cmd_dir / "common.sh").write_text(
+        f"""
+find_python312() {{ printf '%s' "{fake_py}"; }}
+octop_data_share_dir() {{ printf '%s' "{share_dir}"; }}
+""",
+        encoding="utf-8",
+    )
+    (site_packages / "octop" / "__init__.py").write_text("", encoding="utf-8")
+    (site_packages / "octop" / "cli" / "__init__.py").write_text("", encoding="utf-8")
+    (site_packages / "octop" / "cli" / "main.py").write_text(
+        "import os, sys\nprint(os.environ['OCTOP_HOME'])\nprint(sys.argv[1:])\n",
+        encoding="utf-8",
+    )
+
+    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "TRIM_PKGVAR": str(pkgvar)}
+    out = subprocess.check_output([str(symlink), "version"], env=env, text=True)
+    lines = out.splitlines()
+    assert lines[0] == str(share_dir / ".octop")
+    assert lines[1] == "['version']"
+
+
+@posix_only
+def test_fnos_native_cli_missing_package_fails_without_pip(tmp_path: Path) -> None:
+    appcenter = tmp_path / "octop-native"
+    bindir = appcenter / "bin"
+    site_packages = appcenter / "site-packages"
+    cmd_dir = tmp_path / "cmd"
+    share_dir = tmp_path / "shares" / "octop-native" / "data"
+    pkgvar = tmp_path / "pkgvar"
+    for d in (bindir, site_packages, cmd_dir, share_dir, pkgvar):
+        d.mkdir(parents=True)
+
+    wrapper = bindir / "octop-cli"
+    wrapper.write_text((FNOS_NATIVE / "app" / "bin" / "octop-cli").read_text(encoding="utf-8"))
+    wrapper.chmod(0o755)
+
+    pip_called = tmp_path / "pip_called"
+    fake_py = tmp_path / "fake_py.sh"
+    fake_py.write_text(
+        f"""#!/bin/bash
+if [ "${{2:-}}" = "pip" ]; then
+    : > "{pip_called}"
+fi
+exit 1
+""",
+        encoding="utf-8",
+    )
+    fake_py.chmod(0o755)
+
+    (cmd_dir / "common.sh").write_text(
+        f"""
+find_python312() {{ printf '%s' "{fake_py}"; }}
+octop_data_share_dir() {{ printf '%s' "{share_dir}"; }}
+""",
+        encoding="utf-8",
+    )
+    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "TRIM_PKGVAR": str(pkgvar)}
+    proc = subprocess.run([str(wrapper), "version"], env=env, capture_output=True, text=True)
+    assert proc.returncode != 0
+    assert "飞牛应用中心" in proc.stderr
+    assert not pip_called.exists()
+
+
+def test_fnos_native_cli_does_not_source_env_or_pip_install() -> None:
+    text = (FNOS_NATIVE / "app" / "bin" / "octop-cli").read_text(encoding="utf-8")
+    assert '. "$PKGVAR/.env"' not in text
+    assert 'source "$PKGVAR/.env"' not in text
+    assert "pip install --no-cache --no-index" not in text
