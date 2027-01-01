@@ -25,7 +25,7 @@ import { getProviderDocs } from "@/assets/providers";
 import { onnxModelApi } from "@/api/modules/onnxModel";
 import {
   CODEX_PROVIDER_NAME,
-  looksLikeOllamaProvider,
+  isLocalOllamaProvider,
   isOnnxProviderRow,
 } from "../../presetUtils";
 import {
@@ -79,7 +79,7 @@ export function ProviderConfigModal({
   const [codexReady, setCodexReady] = useState(false);
   const hasApiKey = providerHasCredential(provider);
   const needsOAuth = isCodexOAuth && !(codexReady && hasApiKey);
-  const isOllama = looksLikeOllamaProvider(provider);
+  const isOllama = isLocalOllamaProvider(provider);
   const isOnnx = isOnnxProviderRow(provider);
   const isMagpie = isMagpieProvider(provider);
   const [downloadedIds, setDownloadedIds] = useState<string[]>([]);
