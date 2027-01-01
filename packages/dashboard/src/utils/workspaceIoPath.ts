@@ -95,6 +95,6 @@ export function toDockWorkspaceApiPath(raw: string): string {
 export function agentIdFromWorkspacePath(path: string): string | null {
   const raw = normalizeIoPath(path);
   if (!raw) return null;
-  const match = raw.replace(/\\/g, "/").match(/\/agents\/([A-Za-z0-9]+)\//i);
+  const match = raw.replace(/\\/g, "/").match(/\/agents\/([A-Za-z0-9_-]+)\//i);
   return match?.[1] ?? null;
 }

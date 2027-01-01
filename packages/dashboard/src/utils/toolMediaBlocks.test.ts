@@ -342,3 +342,30 @@ describe("collectToolMediaFromToolData", () => {
     expect(sendMedia.images[0].filename).toBe("chart.png");
   });
 });
+
+describe("embedded agent id routing for workspace download", () => {
+  it("uses embedded agent_id for non-outbound workspaceDownloadUrl paths", () => {
+    const abs =
+      "file:///root/.octop/agents/MZD26W/generated/rectify-plan-final.md";
+    expect(workspaceDownloadUrl("5QRNT9", abs)).toBe(
+      `/api/agents/MZD26W/workspace/download?path=${encodeURIComponent(abs)}`,
+    );
+  });
+
+  it("rewrites mismatched speaker url in canonicalizeMediaApiUrl", () => {
+    const abs =
+      "file:///root/.octop/agents/MZD26W/generated/rectify-plan-final.md";
+    const speakerUrl = `/api/agents/5QRNT9/workspace/download?path=${encodeURIComponent(abs)}`;
+    expect(canonicalizeMediaApiUrl(speakerUrl, "5QRNT9")).toBe(
+      `/api/agents/MZD26W/workspace/download?path=${encodeURIComponent(abs)}`,
+    );
+  });
+
+  it("rewrites media/preview links for host-absolute paths with another agent id", () => {
+    const abs = "/root/.octop/agents/MZD26W/generated/chart.png";
+    const url = `/api/agents/5QRNT9/media/preview?source=${encodeURIComponent(abs)}`;
+    expect(canonicalizeMediaApiUrl(url, "5QRNT9")).toContain(
+      "/api/agents/MZD26W/media/preview?",
+    );
+  });
+});

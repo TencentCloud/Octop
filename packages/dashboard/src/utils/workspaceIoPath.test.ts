@@ -52,6 +52,11 @@ describe("workspaceIoPath", () => {
         "file:///home/wally/.octop/agents/ETYE0Z/outbound/a.txt",
       ),
     ).toBe("ETYE0Z");
+    expect(
+      agentIdFromWorkspacePath(
+        "C:\\Users\\alice\\.octop\\agents\\team_host-1\\generated\\plan.md",
+      ),
+    ).toBe("team_host-1");
     expect(agentIdFromWorkspacePath("cat_article.md")).toBeNull();
   });
 });

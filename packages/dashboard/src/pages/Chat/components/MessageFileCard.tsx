@@ -5,6 +5,8 @@ import { downloadAuthFile } from "@/components/AuthFileDownloadLink";
 import { saveBlobAsFile } from "@/utils/saveBlobAsFile";
 import { isDesktopShell } from "@/utils/desktopBridge";
 import {
+  agentIdFromWorkspacePath,
+  canonicalizeMediaApiUrl,
   isDataUrl,
   needsAuthBlobFetch,
   workspacePathFromAccessUrl,
@@ -45,12 +47,18 @@ export function MessageFileCard({
   const { t } = useTranslation();
   const filePreview = useChatFilePreview();
   const [loading, setLoading] = useState(false);
-  const needsAuth = needsAuthBlobFetch(url) || isDataUrl(url);
-  const label = filename || url;
+  const effectiveUrl = canonicalizeMediaApiUrl(url, agentId);
+  const needsAuth = needsAuthBlobFetch(effectiveUrl) || isDataUrl(effectiveUrl);
+  const label = filename || effectiveUrl;
 
-  const resolvedPath = workspacePath || workspacePathFromAccessUrl(url) || "";
+  const resolvedPath =
+    workspacePath || workspacePathFromAccessUrl(effectiveUrl) || "";
+  const effectiveAgentId =
+    agentIdFromWorkspacePath(resolvedPath) ||
+    agentIdFromWorkspacePath(effectiveUrl) ||
+    agentId;
   const previewable = Boolean(
-    resolvedPath && agentId && isPreviewable(label) && filePreview,
+    resolvedPath && effectiveAgentId && isPreviewable(label) && filePreview,
   );
 
   const handleDownload = useCallback(async () => {
@@ -58,7 +66,7 @@ export function MessageFileCard({
       if (isDesktopShell()) {
         setLoading(true);
         try {
-          const res = await fetch(url);
+          const res = await fetch(effectiveUrl);
           if (!res.ok) throw new Error("download failed");
           const blob = await res.blob();
           await saveBlobAsFile(blob, filename || "download");
@@ -70,7 +78,7 @@ export function MessageFileCard({
         return;
       }
       const a = document.createElement("a");
-      a.href = url;
+      a.href = effectiveUrl;
       a.download = filename || "download";
       a.target = "_blank";
       a.rel = "noreferrer";
@@ -81,19 +89,19 @@ export function MessageFileCard({
     }
     setLoading(true);
     try {
-      await downloadAuthFile(url, { filename });
+      await downloadAuthFile(effectiveUrl, { filename });
     } catch {
       antMessage.error(t("chat.downloadFailed", "下载失败，请重试"));
     } finally {
       setLoading(false);
     }
-  }, [url, filename, needsAuth, t]);
+  }, [effectiveUrl, filename, needsAuth, t]);
 
   const openPreview = useCallback(() => {
     if (previewable && resolvedPath && filePreview) {
-      filePreview.openFilePreview(resolvedPath, agentId);
+      filePreview.openFilePreview(resolvedPath, effectiveAgentId);
     }
-  }, [previewable, resolvedPath, filePreview, agentId]);
+  }, [previewable, resolvedPath, filePreview, effectiveAgentId]);
 
   return (
     <div className="group/file-card inline-flex min-h-9 w-fit max-w-full items-center gap-1 rounded-lg border border-border bg-card py-0.75 pr-1.5 pl-3.5 text-[13px] leading-[1.4] font-medium text-foreground shadow-xs transition-[color,background,border-color] duration-150 ease-[ease] hover:border-[color-mix(in_srgb,var(--foreground)_20%,var(--border))] hover:bg-accent hover:text-foreground">
