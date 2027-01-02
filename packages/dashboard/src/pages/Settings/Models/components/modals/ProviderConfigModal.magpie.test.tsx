@@ -70,5 +70,8 @@ it("saves the fetched connection snapshot and keeps later edits dirty", async ()
   expect(payload.models.map((model: { id: string }) => model.id)).toEqual([
     "new",
   ]);
-  expect(screen.getByRole("button", { name: "common.save" })).toBeEnabled();
+  // onSaved runs before the confirmation dialog has finished closing.
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "common.save" })).toBeEnabled(),
+  );
 });
