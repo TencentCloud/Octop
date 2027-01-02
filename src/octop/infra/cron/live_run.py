@@ -14,6 +14,7 @@ from typing import Any
 from octop.i18n import tr
 from octop.infra.cron.delivery import CronDeliveryCommand
 from octop.infra.cron.session_target import pinned_thread_id
+from octop.infra.cron.stream_text import withhold_pretool_stream_chunks
 from octop.infra.db.repos.threads import ThreadRow
 from octop.infra.gateway.session_execution import (
     APPROVAL_WAIT_SECONDS,
@@ -310,6 +311,12 @@ async def _run_agent(
     parts: list[str] = []
     saw_tool_call = False
     emitted_tool_error_ids: set[str] = set()
+
+    def check_cancelled() -> None:
+        execution = registry.current(session.thread_id)
+        if execution is not None and execution.cancel_event.is_set():
+            raise CronRunCancelled()
+
     source: Any = _auto_approve_stream(
         service, service._agent_manager.stream(command.agent_id, request), session, command
     )
@@ -324,10 +331,11 @@ async def _run_agent(
                 policy = cron_hitl_scope(service._agent_manager, session.thread_id, command)
                 hitl_chunk: dict[str, Any] | None = None
                 with write_scope(allowed=False), policy:
+                    filtered = withhold_pretool_stream_chunks(
+                        source, check_cancelled=check_cancelled
+                    )
                     try:
-                        async for chunk in source:
-                            if not isinstance(chunk, dict):
-                                continue
+                        async for chunk in filtered:
                             tracker.observe(chunk)
                             usage.observe(chunk)
                             if traj is not None:
@@ -358,11 +366,17 @@ async def _run_agent(
                             elif kind == "hitl_required":
                                 hitl_chunk = chunk
                                 break
-                            execution = registry.current(session.thread_id)
-                            if execution is not None and execution.cancel_event.is_set():
-                                raise CronRunCancelled()
+                            elif kind == "error":
+                                raise RuntimeError(
+                                    str(
+                                        chunk.get("message")
+                                        or chunk.get("content")
+                                        or "cron agent run failed"
+                                    )
+                                )
+                            check_cancelled()
                     finally:
-                        await close_event_stream(source)
+                        await close_event_stream(filtered)
                 if hitl_chunk is None:
                     break
                 raw_request = hitl_chunk.get("request")
