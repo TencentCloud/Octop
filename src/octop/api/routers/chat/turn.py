@@ -112,7 +112,12 @@ async def _resolve_turn_workspace_binding(
                     if thread_repo is not None:
                         thread_repo.set_expert(thread_id, expert_id)
                 return row.workspace_id, row.cwd
-        live_dir = normalize_and_validate_host_dir(row.cwd, user_id=user.id, server=server)
+        live_dir = normalize_and_validate_host_dir(
+            row.cwd,
+            user_id=user.id,
+            server=server,
+            require_project_data_drive=is_project_rt,
+        )
         if not is_project_rt:
             validate_agent_for_workspace_dir(agent_id, live_dir, user=user, server=server)
         if is_project_rt and expert_id is not None and expert_id != row.expert_id:

@@ -763,3 +763,25 @@ async def test_ungrouped_neutral_runtime_decoupled_and_user_isolated(
     ws = registry.workspace_for_agent(runtime_id)
     assert ws is not None
     assert Path(ws.workspace_dir).resolve() == expected_dir
+
+
+async def test_create_workspace_rejects_cross_drive_dir_at_creation_time(
+    env_with_agent: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Windows cross-drive host_dir projects fail at POST /workspaces, not on first message."""
+    client, srv, auth, _aid = env_with_agent
+    proj = tmp_path / "cross-drive-proj"
+    proj.mkdir()
+
+    monkeypatch.setattr(
+        "octop.api.common.project_workspace.host_covering_root",
+        lambda _paths: (_ for _ in ()).throw(ValueError("paths span drives (C:, D:)")),
+    )
+
+    resp = await client.post("/api/workspaces", json={"path": str(proj)}, headers=auth)
+    assert resp.status_code == 400, resp.text
+    body = resp.json()
+    assert body["error"]["code"] == "WORKSPACE_DRIVE_UNSUPPORTED"
+    assert srv.services.workspace_repo.list_for_user(1) == []

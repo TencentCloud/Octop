@@ -6,17 +6,19 @@ import asyncio
 import contextlib
 import logging
 import re
+from pathlib import Path
 from typing import Any
 
 from octop_harness import HarnessAgentConfig
 
-from octop.infra.agents.experts.default_agent import default_home_local_backend
 from octop.infra.agents.settings.profile import parse_config_json
+from octop.infra.backend.resolver import default_agent_backend_spec
 from octop.infra.backend.workspace_capability import classify_expert_portability
 from octop.infra.db.repos.workspaces import WorkspaceRow
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.access import user_may_access_agent
 from octop.infra.utils.frontmatter import parse_frontmatter
+from octop.infra.utils.host_dirs import host_covering_root
 from octop.infra.utils.locale import DEFAULT_LOCALE, resolve_user_locale
 
 logger = logging.getLogger(__name__)
@@ -89,7 +91,7 @@ def _local_project_data_workspace(manager: Any, data_key: str) -> Any:
     from octop.infra.backend.resolve_backend import resolve_octop_backend  # noqa: PLC0415
 
     project_data_dir = manager._paths.ensure_project_data_dir(data_key)
-    backend_spec = default_home_local_backend()
+    backend_spec = default_agent_backend_spec(project_data_dir)
     return BackendWorkspace(
         adapt_backend_protocol(resolve_octop_backend(backend_spec, workspace_dir=project_data_dir)),
         project_data_dir,
@@ -105,6 +107,30 @@ def project_backend_workspace(manager: Any, ws_row: WorkspaceRow) -> Any:
 def ungrouped_backend_workspace(manager: Any, runtime_id: str) -> Any:
     """Construct a :class:`BackendWorkspace` rooted at the user's neutral ungrouped data dir."""
     return _local_project_data_workspace(manager, runtime_id)
+
+
+def host_project_backend_spec(ws_row: WorkspaceRow, project_data_dir: Path) -> dict[str, Any]:
+    """Local backend rooted where both the project dir and project data dir live.
+
+    The harness mounts one virtual-mode ``root_dir`` and resolves both the
+    user-selected project working directory and ``workspace_dir``
+    (``project-data/<id>``) beneath it. On Windows that root must be the shared
+    drive root (e.g. ``D:/``); directories spanning drives cannot share one
+    virtual root.
+    """
+    location = str(ws_row.location or ws_row.path or "").strip()
+    paths: list[str] = [str(project_data_dir)]
+    if location:
+        paths.insert(0, location)
+    try:
+        root_dir = host_covering_root(paths)
+    except ValueError as exc:
+        raise OctopError(
+            ErrorCode.WORKSPACE_DRIVE_UNSUPPORTED,
+            f"project directory {location!r} cannot share a workspace root with project data ({exc})",
+            details={"path": location, "data_dir": str(project_data_dir)},
+        ) from exc
+    return {"type": "local_shell", "root_dir": root_dir, "virtual_mode": True}
 
 
 def build_ungrouped_harness_config(
@@ -176,7 +202,7 @@ def build_ungrouped_harness_config(
         language=locale,
         default_model=default_model,
         system_prompt=_NEUTRAL_UNGROUPED_PROMPT,
-        backend=default_home_local_backend(),
+        backend=default_agent_backend_spec(project_data_dir),
         mcp_server_configs={},
         tools=[*knowledge_tools, *api_tools] or None,
         middleware=middleware,
@@ -246,8 +272,11 @@ def build_project_harness_config(manager: Any, ws_row: WorkspaceRow) -> HarnessA
     except Exception:
         logger.debug("project memory backend kwargs fallback for %s", ws_row.workspace_id)
 
-    backend_spec: Any = default_home_local_backend()
-    if (ws_row.storage_kind or "host_dir").strip().lower() != "host_dir":
+    storage_kind = (ws_row.storage_kind or "host_dir").strip().lower() or "host_dir"
+    backend_spec: Any = default_agent_backend_spec(project_data_dir)
+    if storage_kind == "host_dir":
+        backend_spec = host_project_backend_spec(ws_row, project_data_dir)
+    else:
         from octop.infra.backend.project_workspace_resolver import (  # noqa: PLC0415
             resolve_project_workspace,
         )
