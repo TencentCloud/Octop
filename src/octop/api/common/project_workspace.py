@@ -19,7 +19,7 @@ from octop.infra.users.resource_policy import (
     POLICY_WORKSPACE_ROOT_DIR,
     effective_workspace_root_dir,
 )
-from octop.infra.utils.host_dirs import assert_safe_host_path, host_path_text
+from octop.infra.utils.host_dirs import assert_safe_host_path, host_covering_root, host_path_text
 
 
 def user_workspace_root_policy(server: Any, user_id: int) -> str | None:
@@ -30,11 +30,37 @@ def user_workspace_root_policy(server: Any, user_id: int) -> str | None:
     return effective_workspace_root_dir(policy_repo.get(user_id, POLICY_WORKSPACE_ROOT_DIR))
 
 
+def _assert_project_dir_shared_drive(path: Path, *, server: Any) -> None:
+    """Reject Windows project dirs that share no root with Octop's data dir.
+
+    The minimal-layout project runtime mounts one local backend root covering
+    both the project directory and ``project-data/<id>``. A virtual-mode
+    backend cannot span Windows drives, so reject such a directory here instead
+    of failing on the first message.
+    """
+    services = getattr(server, "services", None)
+    paths = getattr(services, "paths", None) if services is not None else None
+    data_root = getattr(paths, "project_data_root", None) if paths is not None else None
+    if not isinstance(data_root, (str, Path)):
+        return
+    data_root_path = Path(data_root)
+    try:
+        host_covering_root([path, data_root_path])
+    except ValueError as exc:
+        raise OctopError(
+            ErrorCode.WORKSPACE_DRIVE_UNSUPPORTED,
+            f"project directory {host_path_text(path)} cannot share a storage drive with "
+            f"the Octop data directory {host_path_text(data_root_path)}: {exc}",
+            details={"path": host_path_text(path), "data_dir": host_path_text(data_root_path)},
+        ) from exc
+
+
 def normalize_and_validate_host_dir(
     raw_path: str,
     *,
     user_id: int,
     server: Any,
+    require_project_data_drive: bool = True,
 ) -> Path:
     """Resolve *raw_path* to an existing canonical directory allowed by host policy."""
     allowed_root = user_workspace_root_policy(server, user_id)
@@ -66,6 +92,8 @@ def normalize_and_validate_host_dir(
             f"workspace directory does not exist: {host_path_text(canonical)}",
             details={"path": host_path_text(canonical)},
         )
+    if require_project_data_drive:
+        _assert_project_dir_shared_drive(canonical, server=server)
     return canonical
 
 
@@ -93,7 +121,10 @@ def require_live_workspace_dir(
 ) -> tuple[WorkspaceRow, Path]:
     ws = require_user_workspace(workspace_id, user_id=user_id, server=server)
     live_dir = normalize_and_validate_host_dir(
-        ws.location or ws.path, user_id=user_id, server=server
+        ws.location or ws.path,
+        user_id=user_id,
+        server=server,
+        require_project_data_drive=False,
     )
     return ws, live_dir
 

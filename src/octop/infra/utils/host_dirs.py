@@ -6,6 +6,7 @@ import contextlib
 import os
 import shutil
 import uuid
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, Literal
 
@@ -83,6 +84,46 @@ def host_fs_tree_root() -> str:
     if os.name == "posix":
         return "/"
     return host_path_text(Path(host_home_dir().anchor))
+
+
+def _windows_drive_letter(path_text: str) -> str:
+    """Drive letter (upper-case) of a Windows path string, or ``""``."""
+    text = path_text.strip()
+    if text.startswith(("\\\\?\\", "//?/")):
+        text = text[4:]
+    if len(text) >= 2 and text[0].isalpha() and text[1] == ":":
+        return text[0].upper()
+    return ""
+
+
+def host_covering_root(paths: Iterable[str | Path]) -> str:
+    """One local backend ``root_dir`` that covers every path in *paths*.
+
+    POSIX has a single namespace so this is always ``"/"``. On Windows all
+    paths must live on the same drive; the shared drive root (e.g. ``D:/``) is
+    returned. Raises ``ValueError`` when the paths span drives (or a path has
+    no drive letter), because a virtual-mode backend mounts only one root.
+    """
+    if os.name != "nt":
+        return "/"
+    drives: set[str] = set()
+    for item in paths:
+        text = str(item).strip()
+        if not text:
+            continue
+        drive = _windows_drive_letter(text)
+        if not drive and not text.startswith(("\\\\", "//")):
+            with contextlib.suppress(OSError):
+                drive = _windows_drive_letter(os.path.realpath(os.path.expanduser(text)))
+        if not drive:
+            raise ValueError(f"path is not on a Windows drive: {text}")
+        drives.add(drive)
+    if not drives:
+        return host_fs_tree_root()
+    if len(drives) > 1:
+        listed = ", ".join(f"{drive}:" for drive in sorted(drives))
+        raise ValueError(f"paths span drives ({listed})")
+    return f"{next(iter(drives))}:/"
 
 
 def is_host_filesystem_root(root: Any) -> bool:

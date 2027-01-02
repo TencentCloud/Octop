@@ -10,6 +10,7 @@ import pytest
 from octop.infra.utils.host_dirs import (
     assert_safe_host_path,
     host_browse_roots,
+    host_covering_root,
     host_home_dir,
     host_jail_enforced,
     is_within_host_home,
@@ -400,3 +401,48 @@ def test_list_and_probe_return_posix_paths(tmp_path: Path) -> None:
     assert entries[0]["path"] == (tmp_path / "alpha").resolve().as_posix()
     probed = probe_host_root_dir(str(tmp_path))
     assert probed["path"] == tmp_path.resolve().as_posix()
+
+
+def test_host_covering_root_posix_always_slash(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(
+        "octop.infra.utils.host_dirs.os", SimpleNamespace(name="posix", path=os.path)
+    )
+    assert host_covering_root(["/tmp/a", "/var/b"]) == "/"
+
+
+def test_host_covering_root_windows_same_drive_returns_drive_root(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+
+    monkeypatch.setattr("octop.infra.utils.host_dirs.os", SimpleNamespace(name="nt", path=os.path))
+    assert host_covering_root([r"D:\projects\demo", r"d:/octop-data/project-data/ws_1"]) == "D:/"
+    assert host_covering_root([r"\\?\D:\projects\demo", r"D:\octop-data"]) == "D:/"
+
+
+def test_host_covering_root_windows_cross_drive_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    monkeypatch.setattr("octop.infra.utils.host_dirs.os", SimpleNamespace(name="nt", path=os.path))
+    with pytest.raises(ValueError, match=r"paths span drives \(C:, D:\)"):
+        host_covering_root([r"D:\projects\demo", r"C:\Users\alice\.octop\project-data\ws_1"])
+
+
+def test_host_covering_root_windows_unc_path_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    monkeypatch.setattr("octop.infra.utils.host_dirs.os", SimpleNamespace(name="nt", path=os.path))
+    with pytest.raises(ValueError, match="not on a Windows drive"):
+        host_covering_root([r"\\server\share\proj", r"D:\octop-data"])
+
+
+def test_host_covering_root_windows_empty_falls_back_to_tree_root(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+
+    monkeypatch.setattr("octop.infra.utils.host_dirs.os", SimpleNamespace(name="nt", path=os.path))
+    monkeypatch.setattr("octop.infra.utils.host_dirs.host_fs_tree_root", lambda: "C:/")
+    assert host_covering_root(["", "   "]) == "C:/"

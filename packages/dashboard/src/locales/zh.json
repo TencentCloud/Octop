@@ -306,6 +306,7 @@
     "WORKSPACE_DIR_MISSING": "工作区目录不存在或无法访问。",
     "WORKSPACE_BACKEND_INCOMPATIBLE": "该专家使用隔离沙箱或远端存储后端，不支持绑定本地宿主目录。",
     "WORKSPACE_OUTSIDE_AGENT_ROOT": "工作区目录超出了该专家允许的存储根目录范围。",
+    "WORKSPACE_DRIVE_UNSUPPORTED": "在 Windows 上，项目目录必须与 Octop 数据目录位于同一磁盘。",
     "TOKEN_QUOTA_EXCEEDED": "该账号已达到 token 配额上限，请联系管理员提升额度（{{used}}/{{quota}}）。",
     "AGENT_QUOTA_EXCEEDED": "该账号已达到专家数量上限，请联系管理员提升额度（{{used}}/{{quota}}）。",
     "BACKEND_TYPE_NOT_ALLOWED": "该账号不能使用这些后端类型：{{types}}。",
