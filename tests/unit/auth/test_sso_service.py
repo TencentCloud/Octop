@@ -231,10 +231,14 @@ async def test_callback_maps_denied_bad_state_and_invalid_token(service: SsoServ
 
 
 @pytest.mark.asyncio
-async def test_callback_exchanges_code_and_attaches_login_code(service: SsoService) -> None:
+@pytest.mark.parametrize("use_userinfo", [False, True])
+async def test_callback_exchanges_code_and_attaches_login_code(
+    service: SsoService, use_userinfo: bool
+) -> None:
     service._services.user_repo.create(username="admin", role="admin")
     configure_provider(service)
     requests: list[httpx.Request] = []
+    profile = {"email": "member@example.com", "preferred_username": "member", "name": "Member"}
 
     def handler(request: httpx.Request) -> httpx.Response:
         requests.append(request)
@@ -246,10 +250,21 @@ async def test_callback_exchanges_code_and_attaches_login_code(service: SsoServi
                     "authorization_endpoint": "https://issuer.example/authorize",
                     "token_endpoint": "https://issuer.example/token",
                     "jwks_uri": "https://issuer.example/jwks",
+                    **(
+                        {"userinfo_endpoint": "https://issuer.example/userinfo"}
+                        if use_userinfo
+                        else {}
+                    ),
                 },
             )
-        assert request.url.path == "/token"
-        return httpx.Response(200, json={"id_token": "signed-id-token"})
+        if request.url.path == "/token":
+            return httpx.Response(
+                200, json={"id_token": "signed-id-token", "access_token": "access-token"}
+            )
+        assert request.url.path == "/userinfo"
+        assert request.method == "GET"
+        assert request.headers["Authorization"] == "Bearer access-token"
+        return httpx.Response(200, json={"sub": "subject-123", "email_verified": True, **profile})
 
     with (
         discovery_client(handler),
@@ -257,8 +272,7 @@ async def test_callback_exchanges_code_and_attaches_login_code(service: SsoServi
             "octop.infra.auth.sso.service.verify_id_token",
             return_value={
                 "sub": "subject-123",
-                "email": "member@example.com",
-                "preferred_username": "member",
+                **({} if use_userinfo else profile),
             },
         ),
     ):
@@ -275,13 +289,132 @@ async def test_callback_exchanges_code_and_attaches_login_code(service: SsoServi
 
     assert result.url.startswith("https://octop.example/login/oidc/complete#code=")
     assert "redirect=%2Fsettings" in result.url
-    assert requests[-1].url == httpx.URL("https://issuer.example/token")
-    assert requests[-1].method == "POST"
+    assert [request.url.path for request in requests] == [
+        "/.well-known/openid-configuration",
+        "/token",
+        *(["/userinfo"] if use_userinfo else []),
+    ]
+    assert requests[1].method == "POST"
     user_id = service._services.sso_repo.consume_login_code(
         httpx.QueryParams(result.url.split("#", 1)[1])["code"]
     )
     assert user_id is not None
-    assert service._services.user_repo.get(user_id["user_id"]).username == "member"
+    user = service._services.user_repo.get(user_id["user_id"])
+    assert user is not None
+    assert (user.username, user.display_name, user.email) == (
+        "member",
+        "Member",
+        "member@example.com",
+    )
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        None,
+        "",
+        "/userinfo",
+        "http://issuer.example/userinfo",
+        "https://other.example/userinfo",
+        "https://issuer.example:8443/userinfo",
+        "https://user@issuer.example/userinfo",
+        "https://[invalid",
+    ],
+)
+def test_userinfo_skips_missing_or_unsafe_endpoint(endpoint: str | None) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        pytest.fail("An unsafe or missing UserInfo endpoint must make no request")
+
+    claims = {"sub": "subject-123"}
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        SsoService._fill_userinfo_claims(
+            client, "https://issuer.example", endpoint, "token", claims
+        )
+    assert claims == {"sub": "subject-123"}
+
+
+def test_userinfo_skips_missing_access_token() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        pytest.fail("UserInfo must make no request without an access token")
+
+    claims = {"sub": "subject-123"}
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        SsoService._fill_userinfo_claims(
+            client, "https://issuer.example", "https://issuer.example/userinfo", None, claims
+        )
+    assert claims == {"sub": "subject-123"}
+
+
+@pytest.mark.parametrize(
+    "case", ["redirect", "http_error", "timeout", "invalid_json", "non_object"]
+)
+def test_userinfo_request_errors_preserve_verified_claims(case: str) -> None:
+    endpoint = "https://issuer.example/userinfo"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url == httpx.URL(endpoint)
+        assert request.extensions["timeout"]["read"] == 5.0
+        if case == "redirect":
+            return httpx.Response(302, headers={"Location": "https://issuer.example/redirect"})
+        if case == "http_error":
+            return httpx.Response(401)
+        if case == "timeout":
+            raise httpx.ReadTimeout("test timeout", request=request)
+        if case == "invalid_json":
+            return httpx.Response(200, content=b"not JSON")
+        return httpx.Response(200, json=[])
+
+    claims = {"sub": "subject-123", "name": "Member"}
+    with httpx.Client(transport=httpx.MockTransport(handler), follow_redirects=True) as client:
+        SsoService._fill_userinfo_claims(
+            client, "https://issuer.example", endpoint, "token", claims
+        )
+    assert claims == {"sub": "subject-123", "name": "Member"}
+
+
+@pytest.mark.parametrize(
+    ("userinfo", "existing", "added"),
+    [
+        ({"name": "Ignored"}, {}, {}),
+        ({"sub": "", "name": "Ignored"}, {}, {}),
+        ({"sub": "other", "name": "Ignored"}, {}, {}),
+        ({"sub": "subject-123", "name": 4, "role": "admin", "aud": "other"}, {}, {}),
+        (
+            {"sub": "subject-123", "email": "other@example.com", "email_verified": True},
+            {"email": "member@example.com"},
+            {},
+        ),
+        (
+            {"sub": "subject-123", "email": "other@example.com", "email_verified": "true"},
+            {},
+            {},
+        ),
+        (
+            {"sub": "subject-123", "name": "Other", "email": "other@example.com"},
+            {"name": "Member"},
+            {},
+        ),
+        (
+            {
+                "sub": "subject-123",
+                "name": "Member",
+                "email": "other@example.com",
+                "email_verified": False,
+            },
+            {},
+            {"name": "Member"},
+        ),
+    ],
+)
+def test_userinfo_only_fills_missing_trusted_fields(userinfo, existing, added) -> None:
+    claims = {"sub": "subject-123", **existing}
+    with httpx.Client(
+        transport=httpx.MockTransport(lambda request: httpx.Response(200, json=userinfo))
+    ) as client:
+        SsoService._fill_userinfo_claims(
+            client, "https://issuer.example", "https://issuer.example/userinfo", "token", claims
+        )
+    assert claims == {"sub": "subject-123", **existing, **added}
 
 
 @pytest.mark.asyncio
