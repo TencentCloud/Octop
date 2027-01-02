@@ -263,12 +263,94 @@ def _description_for_version(
     return fallback
 
 
+_ANCHOR_RE = re.compile(r"<a\b([^>]*)>(.*?)</a>", re.IGNORECASE | re.DOTALL)
+_HREF_RE = re.compile(r"""href\s*=\s*["']([^"']+)["']""", re.IGNORECASE)
+_YANKED_RE = re.compile(r"\bdata-yanked\b", re.IGNORECASE)
+_DIST_VERSION_RE = re.compile(
+    rf"^{re.escape(_PACKAGE_NAME)}-([A-Za-z0-9_.!+-]+?)"
+    r"(?:-[^-]+-[^-]+-[^-]+\.whl|\.tar\.gz|\.zip)$",
+    re.IGNORECASE,
+)
+
+
+def parse_simple_page_versions(body: str) -> list[str]:
+    """Extract non-yanked PEP 440 package versions from a PEP 503 simple HTML page."""
+    versions: list[str] = []
+    seen: set[str] = set()
+    for attrs, raw_text in _ANCHOR_RE.findall(body):
+        if _YANKED_RE.search(attrs):
+            continue
+        candidates = [raw_text.strip()]
+        href_match = _HREF_RE.search(attrs)
+        if href_match:
+            href_path = urllib.parse.urlparse(href_match.group(1)).path
+            candidates.append(urllib.parse.unquote(href_path.rsplit("/", 1)[-1]))
+        for filename in candidates:
+            dist_match = _DIST_VERSION_RE.match(filename)
+            if not dist_match:
+                continue
+            ver = dist_match.group(1)
+            if _PEP440_RE.match(ver) and ver not in seen:
+                seen.add(ver)
+                versions.append(ver)
+            break
+    return versions
+
+
+def _fetch_mirror_versions(index_url: str, timeout: float) -> tuple[float, str, list[str]] | None:
+    url = _index_package_url(index_url)
+    started = time.monotonic()
+    try:
+        req = urllib.request.Request(url, headers=_PYPI_UA)
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            body = resp.read().decode("utf-8", errors="replace")
+    except Exception:
+        return None
+    versions = parse_simple_page_versions(body)
+    if not versions:
+        return None
+    return time.monotonic() - started, index_url, versions
+
+
+def _fetch_pypi_info_from_mirrors(timeout: float) -> PyPIInfo | None:
+    if not _MIRRORS:
+        return None
+    probe_timeout = min(float(timeout), float(_PROBE_TIMEOUT_S))
+    results: list[tuple[float, str, list[str]]] = []
+    with ThreadPoolExecutor(max_workers=len(_MIRRORS)) as pool:
+        futures = [pool.submit(_fetch_mirror_versions, url, probe_timeout) for url in _MIRRORS]
+        for fut in as_completed(futures):
+            hit = fut.result()
+            if hit is not None:
+                results.append(hit)
+    if not results:
+        return None
+    best: tuple[VersionKey, float, str, str, str | None] | None = None
+    for elapsed, index_url, versions in results:
+        latest_any, latest_stable = pick_latest_versions(versions)
+        if latest_any is None:
+            continue
+        key = parse_version(latest_any)
+        if best is None or key > best[0] or (key == best[0] and elapsed < best[1]):
+            best = (key, elapsed, index_url, latest_any, latest_stable)
+    if best is None:
+        return None
+    _, _, index_url, latest_any, latest_stable = best
+    return PyPIInfo(
+        version=latest_any,
+        latest_stable=latest_stable,
+        description=None,
+        source=index_label(index_url),
+    )
+
+
 def fetch_pypi_info(timeout: int = 10) -> PyPIInfo | None:
-    """Fetch version and long description from the PyPI JSON API.
+    """Fetch version and long description from the PyPI JSON API, with mirror fallback.
 
     ``version`` is the newest release including pre-releases. ``latest_stable``
     is the newest non-pre-release (None when the index only has pre-releases).
-    Returns None on any network or parse failure.
+    Falls back to configured PEP 503 simple mirrors when pypi.org is unreachable.
+    Returns None when neither pypi.org nor any mirror yields version metadata.
     """
     try:
         data = _load_pypi_json(_PYPI_URL, timeout)
@@ -292,8 +374,8 @@ def fetch_pypi_info(timeout: int = 10) -> PyPIInfo | None:
             source="pypi.org",
         )
     except (urllib.error.URLError, TimeoutError, KeyError, json.JSONDecodeError) as exc:
-        logger.warning("failed to fetch PyPI info: %s", exc)
-        return None
+        logger.warning("failed to fetch PyPI info from pypi.org, trying mirrors: %s", exc)
+        return _fetch_pypi_info_from_mirrors(timeout)
 
 
 def parse_changelog_for_version(description: str | None, version: str) -> str | None:
