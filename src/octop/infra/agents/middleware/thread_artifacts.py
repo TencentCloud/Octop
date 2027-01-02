@@ -31,6 +31,10 @@ class ArtifactThreadStore(Protocol):
     ) -> None: ...
 
 
+class ArtifactWorkspace(Protocol):
+    def exists(self, path: str) -> bool: ...
+
+
 def peer_room_thread_id(thread_id: str) -> str:
     """Caller room id for a peer thread (``room~callee``), else ``\"\"``."""
     tid = (thread_id or "").strip()
@@ -64,11 +68,13 @@ class ThreadArtifactsMiddleware(AgentMiddleware[Any, Any]):
         *,
         thread_repo: ArtifactThreadStore,
         workspace_dir: Path,
+        workspace: ArtifactWorkspace | None = None,
         agent_id: str = "",
     ) -> None:
         super().__init__()
         self._threads = thread_repo
         self._workspace_dir = workspace_dir.expanduser()
+        self._workspace = workspace
         self._agent_id = (agent_id or "").strip()
 
     def wrap_tool_call(
@@ -138,6 +144,18 @@ class ThreadArtifactsMiddleware(AgentMiddleware[Any, Any]):
         )
         if not paths:
             return
+        if self._workspace is not None:
+            try:
+                paths = [path for path in paths if self._workspace.exists(path)]
+            except Exception:
+                logger.warning(
+                    "Failed to verify thread artifact paths for %s",
+                    thread_id,
+                    exc_info=True,
+                )
+                return
+            if not paths:
+                return
         agent_id = self._producer_agent_id()
         self._append(thread_id, paths, agent_id=agent_id)
         room = peer_room_thread_id(thread_id)

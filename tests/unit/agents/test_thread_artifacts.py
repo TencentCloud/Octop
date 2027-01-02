@@ -46,6 +46,14 @@ class _FakeThreads:
         self.calls.append((thread_id, list(paths), agent_id))
 
 
+class _FakeWorkspace:
+    def __init__(self, existing: set[str]) -> None:
+        self.existing = existing
+
+    def exists(self, path: str) -> bool:
+        return path in self.existing
+
+
 def _request(name: str, args: dict[str, Any] | None = None) -> MagicMock:
     req = MagicMock()
     req.tool_call = {"name": name, "args": args or {}, "id": "tc1"}
@@ -210,6 +218,47 @@ def test_middleware_records_successful_write(tmp_path: Path) -> None:
     assert store.calls == [
         ("thr_1", [str((ws / "docs/note.md").as_posix())], "member-a"),
     ]
+
+
+def test_middleware_skips_successful_write_when_file_is_missing(tmp_path: Path) -> None:
+    ws = _ws(tmp_path)
+    store = _FakeThreads()
+    middleware = ThreadArtifactsMiddleware(
+        thread_repo=store,
+        workspace_dir=ws,
+        workspace=_FakeWorkspace(set()),
+    )
+    request = _request("write_file", {"path": "docs/note.md"})
+    with patch(
+        "octop.infra.agents.middleware.thread_artifacts.current_thread_id",
+        return_value="thr_1",
+    ):
+        middleware.wrap_tool_call(
+            request,
+            lambda _req: ToolMessage(content="ok", tool_call_id="tc1"),
+        )
+    assert store.calls == []
+
+
+def test_middleware_records_existing_write(tmp_path: Path) -> None:
+    ws = _ws(tmp_path)
+    path = str((ws / "docs/note.md").as_posix())
+    store = _FakeThreads()
+    middleware = ThreadArtifactsMiddleware(
+        thread_repo=store,
+        workspace_dir=ws,
+        workspace=_FakeWorkspace({path}),
+    )
+    request = _request("write_file", {"path": "docs/note.md"})
+    with patch(
+        "octop.infra.agents.middleware.thread_artifacts.current_thread_id",
+        return_value="thr_1",
+    ):
+        middleware.wrap_tool_call(
+            request,
+            lambda _req: ToolMessage(content="ok", tool_call_id="tc1"),
+        )
+    assert store.calls == [("thr_1", [path], "")]
 
 
 def test_middleware_mirrors_peer_artifacts_to_room(tmp_path: Path) -> None:
